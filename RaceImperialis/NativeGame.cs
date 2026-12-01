@@ -69,10 +69,12 @@ public static class NativeGame
                     using var renderer = new SdlSceneRenderer(gpu, assets, settings);
                     using var ui = new SdlUiRenderer(assets);
                     var input = new SdlInput(window, useRelativeMouse: !smoke);
+                    var highwayDriver = highwaySmoke ? new HighwaySmokeDriver(input) : null;
                     using var game = new Wolf(assets, settings, gameplay, sound, renderer, ui, input)
                     {
                         UsePineLoop = usePineLoop,
-                        HighwaySeed = seed
+                        HighwaySeed = seed,
+                        DrivingInput = highwayDriver
                     };
                     game.Load(preferences);
                     var highway = highwaySmoke ? (GeneratedHighway)game.Scene.Map : null;
@@ -80,6 +82,7 @@ public static class NativeGame
                     var quit = false; var frames = 0; var startPosition = game.Scene.Player.Transform.Position;
                     var smokeArtifacts = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "native-" + renderer.Driver);
                     var tunnelCaptured = false;
+                    var bendCaptured = false;
                     double pausedTime = 0;
                     while (!quit)
                     {
@@ -111,11 +114,12 @@ public static class NativeGame
                         }
                         if (quit) break;
                         var captureTunnel = false;
+                        var captureBend = false;
                         var columnMode = settings.ColumnInterlaceFactor;
                         if (highway != null)
                         {
                             if (frames == 2) input.Capture();
-                            if (frames > 2) input.Keyboard.Press("KeyW");
+                            highwayDriver!.Update(game.Scene);
                             if (frames == 12) input.Keyboard.Press("KeyV");
                             if (frames == 70) settings.ColumnInterlaceFactor = 2;
                             if (frames == 240) settings.ColumnInterlaceFactor = 3;
@@ -125,8 +129,9 @@ public static class NativeGame
                             var cell = map.Cells[y * map.Width + (int)position.X];
                             captureTunnel = !tunnelCaptured && !cell.Flags.HasFlag(RenderCellFlags.SkyCeiling) &&
                                 y % GeneratedHighway.SectionLength >= 8;
+                            captureBend = !bendCaptured && highway.DistanceAt(position) >= GeneratedHighway.SectionLength + 5;
                             columnMode = settings.ColumnInterlaceFactor;
-                            if (captureTunnel) settings.ColumnInterlaceFactor = 1;
+                            if (captureTunnel || captureBend) settings.ColumnInterlaceFactor = 1;
                             elapsed = 1000f / 60;
                         }
                         else if (raceSmoke)
@@ -161,19 +166,29 @@ public static class NativeGame
                         if (highway != null)
                         {
                             if (frames == 12) renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-cockpit.png"), ui.Bitmap);
-                            if (frames == 18) renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-chase.png"), ui.Bitmap);
+                            if (frames == 18)
+                            {
+                                if (game.Scene.CaptureFrame().Traffic.Count == 0)
+                                    throw new InvalidOperationException("No traffic cars were available to render.");
+                                renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-chase.png"), ui.Bitmap);
+                            }
                             if (captureTunnel)
                             {
                                 renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-tunnel.png"), ui.Bitmap);
                                 tunnelCaptured = true;
-                                settings.ColumnInterlaceFactor = columnMode;
                             }
+                            if (captureBend)
+                            {
+                                renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-bend.png"), ui.Bitmap);
+                                bendCaptured = true;
+                            }
+                            if (captureTunnel || captureBend) settings.ColumnInterlaceFactor = columnMode;
                             if (highway.Revision >= 5 && tunnelCaptured)
                             {
                                 Console.WriteLine($"PASS: SDL generated highway smoke test, {frames} frames, {highway.Revision - 1} window swaps, GPU readback; driver={renderer.Driver}");
                                 break;
                             }
-                            if (frames >= 1200) throw new InvalidOperationException("The highway did not stream through enough districts.");
+                            if (frames >= 2400) throw new InvalidOperationException("The highway did not stream through enough districts.");
                         }
                         if (raceSmoke && frames >= 520)
                         {

@@ -1,0 +1,23 @@
+{
+  "type": "sprite",
+  "id": 3100,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3000,
+  "texture": "textures/highway/car/capital-car-atlas.png",
+  "textureLayer": 32,
+  "facingCamera": false,
+  "atlas": {
+    "directions": 8,
+    "frames": [
+      { "x": 73, "y": 143, "width": 301, "height": 180 },
+      { "x": 443, "y": 145, "width": 431, "height": 180 },
+      { "x": 895, "y": 116, "width": 427, "height": 180 },
+      { "x": 1349, "y": 133, "width": 413, "height": 180 },
+      { "x": 64, "y": 592, "width": 316, "height": 180 },
+      { "x": 448, "y": 580, "width": 423, "height": 180 },
+      { "x": 896, "y": 558, "width": 428, "height": 180 },
+      { "x": 1348, "y": 586, "width": 425, "height": 180 }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Race Imperialis
 
-A .NET 10 racing game using SDL3 and SDL GPU. The default drive is the Capital Highway, a generated three-lane route through an imperial city. The game builds the road ahead from boulevard, tunnel, and industrial sections as you drive.
+A .NET 10 racing game using SDL3 and SDL GPU. The default drive is the Capital Highway, a generated three-lane route through an imperial city. The game builds bends, straightaways, and changing road widths from boulevard, tunnel, and industrial sections. Civilian cars cruise around 80 km/h and share the road with occasional barricades and crates.
 
 Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout. Use `--pine-loop` to race two opponents on the original circuit.
 

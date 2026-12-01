@@ -1,6 +1,7 @@
 using System.Numerics;
 using WolfSlop.Engine.Assets;
 using WolfSlop.Engine.Graphics;
+using WolfSlop.Engine.Input;
 using WolfSlop.Engine.Sdl.Audio;
 using WolfSlop.Engine.Sdl.Graphics;
 using WolfSlop.Engine.Sdl.Input;
@@ -16,6 +17,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     public const string DefaultMapPath = "maps/pine-loop.json";
     public bool UsePineLoop { get; init; }
     public int HighwaySeed { get; init; } = GeneratedHighway.DefaultSeed;
+    internal IKeyboardInput? DrivingInput { get; init; }
     private GameScene? _scene;
     private ExampleHud? _hud;
     private NativeMenu? _menu;
@@ -52,8 +54,8 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             }
         }
         renderer.PrepareSceneAsync(map.RendererMap, resources: new(character.AddTextures(map.RendererMap.Textures))).GetAwaiter().GetResult();
-        _scene = new(map, character, input, input, settings, gameplay, Difficulty); _scene.SetPaused(true);
-        _hud = new(true, map.RendererMap.GetRaceMinimap());
+        _scene = new(map, character, DrivingInput ?? input, input, settings, gameplay, Difficulty); _scene.SetPaused(true);
+        _hud = new(true, map.RendererMap.GetRaceMinimap(), map is GeneratedHighway);
         _hud.RestartRequested += Restart;
         _menu = new(Document, settings, preferences, () => input.Release(), UsePineLoop ? () => Difficulty : null, next => _restart = next,
             next => { renderer.ApplySettings(next); Scene.ApplyGraphicsSettings(settings); });

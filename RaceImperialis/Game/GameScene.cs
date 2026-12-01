@@ -41,6 +41,7 @@ public sealed class GameScene : IScene
     public IMap Map { get; }
     public IControlledActor Player { get; }
     public ICharacterAppearance Character { get; }
+    internal HighwayTraffic? Traffic { get; }
     public bool Paused { get; private set; }
     public RaceDifficulty Difficulty { get; }
     // Phase checks need only the player's session, not projected opponent standings.
@@ -90,6 +91,12 @@ public sealed class GameScene : IScene
 
     public GameScene(IMap map, ICharacterAppearance character, IKeyboardInput input, IMouseInput mouse,
         RendererSettings settings, GameplaySettings? gameplay = null, RaceDifficulty? difficulty = null)
+        : this(map, character, input, mouse, settings, gameplay, difficulty, enableHighwayTraffic: true)
+    {
+    }
+
+    internal GameScene(IMap map, ICharacterAppearance character, IKeyboardInput input, IMouseInput mouse,
+        RendererSettings settings, GameplaySettings? gameplay, RaceDifficulty? difficulty, bool enableHighwayTraffic)
     {
         _aspectRatio = (float)settings.Width / settings.Height;
         gameplay ??= new();
@@ -107,6 +114,8 @@ public sealed class GameScene : IScene
         Player.Transform = new Transform { Position = new(start.X, start.Y), Rotation = direction };
         Player.Camera.Plane = new Vector2(direction.Y, -direction.X) * settings.CameraPlaneScale;
         _objects.Add((ObjectBase)Player);
+        if (enableHighwayTraffic && map is GeneratedHighway highway && character is HighwayCarAppearance highwayCar)
+            Traffic = new(highway, highwayCar.TrafficSettings, Player.Transform.Position);
         if (Player is CarObject && map.RendererMap.GetRace() is { } race) _race = new RaceSession(race, gameplay.Race);
         if (_race != null && map.RendererMap.GetRaceMinimap() is { } minimap)
         {
@@ -181,6 +190,7 @@ public sealed class GameScene : IScene
         if (Player is not CarObject car || Paused == paused) return;
         Paused = paused;
         car.Controller.ResetTiming();
+        Traffic?.ResetTiming();
         foreach (var rival in _rivals) rival.Car.Controller.ResetTiming();
     }
 
@@ -194,7 +204,17 @@ public sealed class GameScene : IScene
         {
             var pose = Player.Transform;
             var position = pose.Position;
-            if (highway.TryAdvance(ref position)) Player.Transform = pose with { Position = position };
+            if (highway.TryAdvance(ref position))
+            {
+                Player.Transform = pose with { Position = position };
+                Traffic?.Translate(position.Y - pose.Position.Y);
+            }
+            if (Traffic != null && Player is CarObject highwayPlayer)
+            {
+                Traffic.Update(highwayPlayer, deltaMilliseconds, _audioImpacts);
+                UpdateInteractions(deltaMilliseconds);
+                return;
+            }
         }
         if (_race != null)
         {
@@ -320,6 +340,8 @@ public sealed class GameScene : IScene
                     AspectRatio = _aspectRatio,
                     Opponent = Opponent == null ? null : Character.CreateSprite(Opponent, carView.Position) with { SwapRedBlue = true },
                     SecondOpponent = SecondOpponent == null ? null : Character.CreateSprite(SecondOpponent, carView.Position) with { SwapRedGreen = true },
+                    Traffic = Traffic != null && Character is HighwayCarAppearance appearance
+                        ? Traffic.Vehicles.Select(vehicle => appearance.CreateTrafficSprite(vehicle.Car, carView.Position)).ToArray() : [],
                     FirstPerson = camera.ThirdPerson ? default : new(FirstPersonViewKind.Cockpit,
                         WheelRotation: -Math.Clamp(car.Controller.SteeringAngle / (car.Settings.MaxSteeringDegrees * MathF.PI / 180), -1, 1)
                             * car.Settings.SteeringWheelDegrees * MathF.PI / 180)
@@ -344,6 +366,7 @@ public sealed class GameScene : IScene
     public void Dispose()
     {
         _disposed = true;
+        Traffic?.Dispose();
         _objects.Dispose();
         foreach (var rival in _rivals) rival.Car.Dispose();
     }

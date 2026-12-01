@@ -4,7 +4,7 @@
   "surface": "asphalt",
   "raycastTransparent": true,
   "collides": false,
-  "floorTexture": "textures/highway/shoulder.png",
+  "floorTexture": "textures/highway/asphalt.png",
   "ceilingMode": "texture",
   "ceilingTexture": "textures/highway/tunnel-ceiling.svg"
 }

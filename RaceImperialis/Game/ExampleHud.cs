@@ -25,12 +25,18 @@ public sealed class ExampleHud : IDisposable
     public event Action? RestartRequested;
 
     public ExampleHud(bool car, RaceMinimapDefinition? route)
+        : this(car, route, false)
+    {
+    }
+
+    internal ExampleHud(bool car, RaceMinimapDefinition? route, bool capitalHighway)
     {
         _car = car; _route = route;
         Document.Theme = new() { Font = new(Size: 16) };
         _view = Document.Root.Add(new UiPanel("view") { Style = UiStyle.Fill with { ZIndex = -10 } });
+        var cockpit = capitalHighway ? "textures/highway/cockpit" : "textures/race";
         _images = car
-            ? [Image("view.cockpit", "textures/race/cockpit.png"), Image("view.wheel", "textures/race/steering-wheel.png")]
+            ? [Image("view.cockpit", cockpit + "/cockpit.png"), Image("view.wheel", cockpit + "/steering-wheel.png")]
             : [Image("view.left-hand", "textures/characters/first-person-hands.png"), Image("view.right-hand", "textures/characters/first-person-hands.png")];
         foreach (var image in _images) _view.Add(image);
         _fps = Document.Root.Add(Text("fps", "", new(Size: 11)));

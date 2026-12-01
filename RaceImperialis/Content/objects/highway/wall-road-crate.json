@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3015,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3000,
+  "textures": {
+    "north": "textures/highway/road-crate.svg",
+    "east": "textures/highway/road-crate.svg",
+    "south": "textures/highway/road-crate.svg",
+    "west": "textures/highway/road-crate.svg"
+  },
+  "impactMaterial": "metal"
+}

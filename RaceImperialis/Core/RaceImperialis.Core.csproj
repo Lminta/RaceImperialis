@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RaceImperialis.Tests" />
     <Compile Include="../Game/**/*.cs" Link="Game/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Audio/**/*.cs" Link="Audio/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../GlobalUsings.cs" Link="GlobalUsings.cs" />

@@ -23,15 +23,17 @@ public readonly record struct ExampleRenderFrame(
 {
     public Sprite? Opponent { get; init; }
     public Sprite? SecondOpponent { get; init; }
+    public IReadOnlyList<Sprite> Traffic { get; init; } = [];
     public FirstPersonView FirstPerson { get; init; }
     public float AspectRatio { get; init; } = 16f / 9;
 
     public static implicit operator RenderFrame(ExampleRenderFrame frame)
     {
-        var sprites = new List<Sprite>(3);
+        var sprites = new List<Sprite>(3 + frame.Traffic.Count);
         if (frame.Character is { } character) sprites.Add(character);
         if (frame.Opponent is { } opponent) sprites.Add(opponent);
         if (frame.SecondOpponent is { } second) sprites.Add(second);
+        sprites.AddRange(frame.Traffic);
         return new(frame.Position, frame.Direction, frame.Plane, frame.Map, frame.Pitch, frame.Elevation)
         {
             DynamicSprites = sprites,
