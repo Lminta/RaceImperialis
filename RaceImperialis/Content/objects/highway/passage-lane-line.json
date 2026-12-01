@@ -1,0 +1,9 @@
+{
+  "type": "passage",
+  "id": 3001,
+  "surface": "asphalt",
+  "raycastTransparent": true,
+  "collides": false,
+  "floorTexture": "textures/highway/asphalt-lane-line.png",
+  "ceilingMode": "sky"
+}

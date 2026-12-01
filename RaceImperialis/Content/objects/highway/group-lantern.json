@@ -1,0 +1,21 @@
+{
+  "type": "spriteGroup",
+  "id": 3010,
+  "raycastTransparent": true,
+  "collides": false,
+  "passageId": 3002,
+  "sprites": [
+    {
+      "spriteId": 3012,
+      "offset": {
+        "x": 0,
+        "y": 0,
+        "z": 0.8999999999999999
+      },
+      "scale": {
+        "x": 0.85,
+        "y": 2.8
+      }
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 # Race Imperialis
 
-A Windows .NET 10 racing game using SDL3 and SDL GPU. Race two opponents through Pine Loop with cockpit/chase cameras, lap timing, ordered checkpoints, difficulty settings, music, spatial sound, and a retained UI HUD.
+A .NET 10 racing game using SDL3 and SDL GPU. The default drive is the Capital Highway, a generated three-lane route through an imperial city. The game builds the road ahead from boulevard, tunnel, and industrial sections as you drive.
+
+Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout. Use `--pine-loop` to race two opponents on the original circuit.
 
 ## Run on Windows
 
@@ -44,6 +46,7 @@ dotnet run --project Engine/Tests/EngineTests/WolfSlop.EngineTests.csproj
 dotnet run --project Engine/Tests/EngineConsumer/WolfSlop.EngineConsumer.csproj
 dotnet run --project RaceImperialis/RaceImperialis.csproj -- --smoke-test
 dotnet run --project RaceImperialis/RaceImperialis.csproj -- --smoke-test --gpu=vulkan
+dotnet run --project RaceImperialis/RaceImperialis.csproj -- --highway-smoke-test
 ```
 
 The GPU smoke test opens a real window and exercises countdown/driving, cameras, column modes, resolution changes, menu pause, Easy restart, and GPU readback. It exits automatically and saves screenshots in `artifacts/native-<driver>/`. Smoke tests automatically use the first non-primary monitor when available. Their windows do not take focus or capture the mouse/keyboard; driving uses synthetic input. Run GPU tests sequentially to avoid competing GPU load. `--display=2` explicitly chooses the second monitor (numbered from 1); `--list-displays` lists monitor names and bounds. `--gpu-debug` enables SDL GPU validation; `--gpu=direct3d12` or `--gpu=vulkan` selects a backend.

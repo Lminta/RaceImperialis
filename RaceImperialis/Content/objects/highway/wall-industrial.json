@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3007,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3002,
+  "textures": {
+    "north": "textures/highway/industrial-wall.svg",
+    "east": "textures/highway/industrial-wall.svg",
+    "south": "textures/highway/industrial-wall.svg",
+    "west": "textures/highway/industrial-wall.svg"
+  },
+  "impactMaterial": "metal"
+}

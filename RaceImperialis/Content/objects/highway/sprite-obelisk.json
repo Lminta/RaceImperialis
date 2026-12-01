@@ -1,0 +1,9 @@
+{
+  "type": "sprite",
+  "id": 3013,
+  "raycastTransparent": true,
+  "collides": false,
+  "passageId": 3002,
+  "texture": "textures/highway/obelisk.svg",
+  "textureLayer": 1
+}

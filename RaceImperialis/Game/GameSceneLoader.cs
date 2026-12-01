@@ -8,6 +8,15 @@ public sealed record LoadedScene(TileMap Map, ICharacterAppearance Character);
 
 public sealed class GameSceneLoader(IAssetSource assets, RendererSettings settings, GameplaySettings? gameplay = null)
 {
+    public async Task<(GeneratedHighway Map, ICharacterAppearance Character)> LoadHighwayAsync(int seed,
+        CancellationToken cancellationToken = default)
+    {
+        var map = await GeneratedHighway.LoadAsync(assets, settings, seed, cancellationToken);
+        var character = await assets.ReadJsonAsync<SpriteDefinition>("objects/sprites/sprite-directional-car.json", cancellationToken)
+            ?? throw new InvalidDataException("Player character definition is empty.");
+        return (map, new CarAppearance(character, (gameplay ?? new()).Car));
+    }
+
     public async Task<LoadedScene> LoadAsync(string mapPath, CancellationToken cancellationToken = default)
     {
         var map = await TileMap.LoadAsync(assets, mapPath, settings.MaxMapWidth, settings.MaxMapHeight, cancellationToken);

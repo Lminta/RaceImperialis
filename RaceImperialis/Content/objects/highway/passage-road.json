@@ -1,0 +1,9 @@
+{
+  "type": "passage",
+  "id": 3000,
+  "surface": "asphalt",
+  "raycastTransparent": true,
+  "collides": false,
+  "floorTexture": "textures/highway/asphalt.png",
+  "ceilingMode": "sky"
+}

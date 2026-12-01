@@ -190,6 +190,12 @@ public sealed class GameScene : IScene
         ObjectDisposedException.ThrowIf(_disposed, this);
         var playerFinished = _race?.Status.Phase == RacePhase.Finished;
         if (Paused && !playerFinished || playerFinished && _rivals.All(r => r.Race.Status.Phase == RacePhase.Finished)) return;
+        if (Map is GeneratedHighway highway)
+        {
+            var pose = Player.Transform;
+            var position = pose.Position;
+            if (highway.TryAdvance(ref position)) Player.Transform = pose with { Position = position };
+        }
         if (_race != null)
         {
             _race.BeginCountdown();

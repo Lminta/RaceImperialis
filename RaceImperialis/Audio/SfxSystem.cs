@@ -54,6 +54,12 @@ public sealed class SfxSystem : IDisposable
         float referenceDistance, float maxDistance)
         => SpatialAudio.Mix(listener, forward, source, referenceDistance, maxDistance);
 
+    internal void TranslateShots(Vector2 offset)
+    {
+        for (var i = 0; i < _shots.Count; i++)
+            _shots[i] = _shots[i] with { Position = _shots[i].Position + offset };
+    }
+
     public void Update(SfxFrame frame)
     {
         if (_disposed) return;

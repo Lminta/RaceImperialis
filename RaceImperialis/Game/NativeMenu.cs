@@ -15,15 +15,19 @@ public sealed class NativeMenu
     private GraphicsOptions _draft = null!;
     public bool IsOpen => _mask.Visible;
     public NativeMenu(UiDocument document, RendererSettings settings, GraphicsPreferences preferences, Action pause,
-        Func<RaceDifficulty> difficulty, Action<RaceDifficulty> restart, Action<RendererSettings> apply)
+        Func<RaceDifficulty>? difficulty, Action<RaceDifficulty> restart, Action<RendererSettings> apply)
     {
         _document = document; _settings = settings; _preferences = preferences; _pause = pause;
         var options = document.Root.Add(new UiPanel("options") { Style = new() { Anchor = new(1, 0), Pivot = new(1, 0), Position = new(-12, 12),
             Width = 220, Layout = UiLayoutMode.Column, Gap = 6, Padding = new(10), Background = "#111923d9", CornerRadius = 8 } });
         options.Add(new UiText { Text = "Race Imperialis", Font = new(Size: 19, Weight: 700) });
-        Button(options, "Normal difficulty", () => restart(RaceDifficulty.Normal));
-        Button(options, "Easy difficulty", () => restart(RaceDifficulty.Easy));
-        Button(options, "Restart race (R)", () => restart(difficulty())); Button(options, "Graphics (F1)", Open);
+        if (difficulty != null)
+        {
+            Button(options, "Normal difficulty", () => restart(RaceDifficulty.Normal));
+            Button(options, "Easy difficulty", () => restart(RaceDifficulty.Easy));
+        }
+        Button(options, "Restart (R)", () => restart(difficulty?.Invoke() ?? RaceDifficulty.Normal));
+        Button(options, "Graphics (F1)", Open);
         document.Root.Add(new UiText { Text = "W accelerate · S reverse · A/D steer · Space brake\nV camera · Mouse look · Esc pause · Click to drive",
             Font = new(Size: 12), Style = new() { Anchor = new(1, 1), Pivot = new(1, 1), Position = new(-12, -12), Padding = new(8), Background = "#111923cc", ZIndex = 10 } });
         _mask = document.Root.Add(new UiPanel("graphics-mask") { Visible = false, BlocksInput = true,

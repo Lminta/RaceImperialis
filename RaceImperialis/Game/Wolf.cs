@@ -14,6 +14,8 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     SdlSceneRenderer renderer, SdlUiRenderer ui, SdlInput input) : IDisposable
 {
     public const string DefaultMapPath = "maps/pine-loop.json";
+    public bool UsePineLoop { get; init; }
+    public int HighwaySeed { get; init; } = GeneratedHighway.DefaultSeed;
     private GameScene? _scene;
     private ExampleHud? _hud;
     private NativeMenu? _menu;
@@ -30,16 +32,34 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     {
         input.Release(); _music?.Dispose(); _music = null; _sfx?.Dispose(); _sfx = null;
         _hud?.Dispose(); _scene?.Dispose(); Difficulty = difficulty ?? Difficulty;
-        var loaded = new GameSceneLoader(assets, settings, gameplay).LoadAsync(DefaultMapPath).GetAwaiter().GetResult();
-        renderer.PrepareSceneAsync(loaded.Map.RendererMap, resources: new(loaded.Character.AddTextures(loaded.Map.RendererMap.Textures))).GetAwaiter().GetResult();
-        _scene = new(loaded.Map, loaded.Character, input, input, settings, gameplay, Difficulty); _scene.SetPaused(true);
-        _hud = new(true, loaded.Map.RendererMap.GetRaceMinimap());
+        var loader = new GameSceneLoader(assets, settings, gameplay);
+        IMap map;
+        ICharacterAppearance character;
+        MusicDefinition? soundtrack;
+        if (UsePineLoop)
+        {
+            var loaded = loader.LoadAsync(DefaultMapPath).GetAwaiter().GetResult();
+            (map, character, soundtrack) = (loaded.Map, loaded.Character, loaded.Map.Music);
+        }
+        else
+        {
+            var loaded = loader.LoadHighwayAsync(HighwaySeed).GetAwaiter().GetResult();
+            (map, character, soundtrack) = (loaded.Map, loaded.Character, loaded.Map.Music);
+            if (settings.RenderDistance > GeneratedHighway.MaxRenderDistance)
+            {
+                settings.RenderDistance = GeneratedHighway.MaxRenderDistance;
+                settings.FogStartDistance = Math.Min(settings.FogStartDistance, settings.RenderDistance - 1);
+            }
+        }
+        renderer.PrepareSceneAsync(map.RendererMap, resources: new(character.AddTextures(map.RendererMap.Textures))).GetAwaiter().GetResult();
+        _scene = new(map, character, input, input, settings, gameplay, Difficulty); _scene.SetPaused(true);
+        _hud = new(true, map.RendererMap.GetRaceMinimap());
         _hud.RestartRequested += Restart;
-        _menu = new(Document, settings, preferences, () => input.Release(), () => Difficulty, next => _restart = next,
+        _menu = new(Document, settings, preferences, () => input.Release(), UsePineLoop ? () => Difficulty : null, next => _restart = next,
             next => { renderer.ApplySettings(next); Scene.ApplyGraphicsSettings(settings); });
         try
         {
-            if (loaded.Map.Music is { Tracks.Length: > 0 } music && sound.GetMusicVolume(music) > 0)
+            if (soundtrack is { Tracks.Length: > 0 } music && sound.GetMusicVolume(music) > 0)
                 _music = new(new SdlAudioBackend(assets), music, sound);
             if (sound.Volume > 0 && sound.Sfx.Volume > 0)
             {
@@ -47,9 +67,9 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
                     if (cue is not (SfxCue.MudSlow or SfxCue.MudMid or SfxCue.MudHigh)) return 1;
                     using var wave = assets.Open(path); return SfxClipLevels.MudGain(wave);
                 });
-                var gate = loaded.Map.RendererMap.GetRace()?.StartFinish.Center;
-                _sfx = new(effects, sound, loaded.Map.AmbientEmitters.Where(e => e.Cue == "crowd").Select(e => e.Position).ToArray(),
-                    gate == null ? loaded.Map.SpawnPosition : new(gate[0], gate[1]));
+                var gate = map.RendererMap.GetRace()?.StartFinish.Center;
+                _sfx = new(effects, sound, map.AmbientEmitters.Where(e => e.Cue == "crowd").Select(e => e.Position).ToArray(),
+                    gate == null ? new(map.Spawn.X, map.Spawn.Y) : new(gate[0], gate[1]));
             }
         }
         catch (Exception ex) { Console.Error.WriteLine($"[AUDIO] {ex.Message}"); }
@@ -61,10 +81,14 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     {
         if (_restart is { } next) Load(preferences, next);
         var wasPaused = Scene.Paused; Scene.SetPaused(!input.Captured || MenuOpen);
+        var highway = Scene.Map as GeneratedHighway;
+        var firstSection = highway?.FirstSection ?? 0;
         Scene.Update(wasPaused != Scene.Paused ? 0 : Math.Min(100, milliseconds));
+        if (highway != null && highway.FirstSection != firstSection)
+            _sfx?.TranslateShots(new(0, (firstSection - highway.FirstSection) * GeneratedHighway.SectionLength));
         var race = Scene.PlayerRaceState;
         var volume = race is { Phase: RacePhase.Countdown } countdown ? sound.CountdownVolumeScale(countdown.CountdownProgress) : 1;
-        _music?.SetPlaying(!Scene.Paused && race?.Phase is RacePhase.Countdown or RacePhase.Racing, volume); _music?.Update();
+        _music?.SetPlaying(!Scene.Paused && (highway != null || race?.Phase is RacePhase.Countdown or RacePhase.Racing), volume); _music?.Update();
         if (race is { Phase: RacePhase.Finished } && input.Captured) input.Release();
         var frame = Scene.CaptureFrame(); _sfx?.Update(Scene.CaptureAudioFrame(frame, !Scene.Paused, milliseconds / 1000)); renderer.Render(frame);
         _frames++; _fpsTime += milliseconds;

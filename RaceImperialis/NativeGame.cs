@@ -24,7 +24,14 @@ public static class NativeGame
                     Console.WriteLine($"[DISPLAY] {index + 1}: {SDL.GetDisplayName(displays[index])}, {bounds.W}x{bounds.H} at {bounds.X},{bounds.Y}{(displays[index] == primary ? " (primary)" : "")}");
                 }
                 if (args.Contains("--list-displays")) return 0;
-                var smoke = args.Contains("--smoke-test");
+                var highwaySmoke = args.Contains("--highway-smoke-test");
+                var raceSmoke = args.Contains("--smoke-test") && !highwaySmoke;
+                var smoke = highwaySmoke || raceSmoke;
+                var usePineLoop = !highwaySmoke && (raceSmoke || args.Contains("--pine-loop"));
+                var seed = GeneratedHighway.DefaultSeed;
+                if (args.FirstOrDefault(arg => arg.StartsWith("--seed=", StringComparison.Ordinal)) is { } seedArgument
+                    && !int.TryParse(seedArgument.AsSpan(7), out seed))
+                    throw new ArgumentException("--seed must be a signed 32-bit integer.");
                 var selectedDisplay = smoke ? displays.FirstOrDefault(display => display != primary, primary) : primary;
                 if (args.FirstOrDefault(arg => arg.StartsWith("--display=")) is { } displayArgument)
                 {
@@ -38,27 +45,41 @@ public static class NativeGame
                 var sound = assets.ReadJsonAsync<SoundSettings>("audio-settings.json").GetAwaiter().GetResult(); sound.Validate();
                 var preferences = new GraphicsPreferences(settings, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RaceImperialis", "graphics.json"));
                 if (!smoke) preferences.LoadAsync().GetAwaiter().GetResult();
-                var window = GpuDevice.Require(SDL.CreateWindow("Race Imperialis — Pine Loop", 1280, 720,
+                var title = usePineLoop ? "Race Imperialis — Pine Loop" : "Race Imperialis — Capital Highway";
+                var window = GpuDevice.Require(SDL.CreateWindow(title, 1280, 720,
                     SDL.WindowFlags.Resizable | SDL.WindowFlags.HighPixelDensity | SDL.WindowFlags.Hidden |
                     (smoke ? SDL.WindowFlags.NotFocusable : 0)));
                 try
                 {
-                    var centered = unchecked((int)SDL.WindowPosCenteredDisplay((int)selectedDisplay));
-                    GpuDevice.Check(SDL.SetWindowPosition(window, centered, centered));
+                    var isWayland = string.Equals(SDL.GetCurrentVideoDriver(), "wayland", StringComparison.OrdinalIgnoreCase);
+                    if (!isWayland)
+                    {
+                        var centered = unchecked((int)SDL.WindowPosCenteredDisplay((int)selectedDisplay));
+                        GpuDevice.Check(SDL.SetWindowPosition(window, centered, centered));
+                    }
                     GpuDevice.Check(SDL.ShowWindow(window));
                     GpuDevice.Check(SDL.SyncWindow(window));
-                    if (SDL.GetDisplayForWindow(window) != selectedDisplay)
+                    var actualDisplay = SDL.GetDisplayForWindow(window);
+                    if (!isWayland && actualDisplay != selectedDisplay)
                         throw new InvalidOperationException("The window manager did not place the game on the selected display.");
+                    if (actualDisplay != 0)
+                        selectedDisplay = actualDisplay;
                     Console.WriteLine($"[DISPLAY] Running on display {Array.IndexOf(displays, selectedDisplay) + 1}: {SDL.GetDisplayName(selectedDisplay)}");
                     using var gpu = new GpuDevice(window, args.Contains("--gpu-debug"), args.FirstOrDefault(a => a.StartsWith("--gpu="))?[6..]);
                     using var renderer = new SdlSceneRenderer(gpu, assets, settings);
                     using var ui = new SdlUiRenderer(assets);
                     var input = new SdlInput(window, useRelativeMouse: !smoke);
-                    using var game = new Wolf(assets, settings, gameplay, sound, renderer, ui, input);
+                    using var game = new Wolf(assets, settings, gameplay, sound, renderer, ui, input)
+                    {
+                        UsePineLoop = usePineLoop,
+                        HighwaySeed = seed
+                    };
                     game.Load(preferences);
+                    var highway = highwaySmoke ? (GeneratedHighway)game.Scene.Map : null;
                     var clock = Stopwatch.StartNew(); var previous = clock.Elapsed.TotalMilliseconds;
                     var quit = false; var frames = 0; var startPosition = game.Scene.Player.Transform.Position;
                     var smokeArtifacts = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "native-" + renderer.Driver);
+                    var tunnelCaptured = false;
                     double pausedTime = 0;
                     while (!quit)
                     {
@@ -89,7 +110,26 @@ public static class NativeGame
                             input.Handle(e);
                         }
                         if (quit) break;
-                        if (smoke)
+                        var captureTunnel = false;
+                        var columnMode = settings.ColumnInterlaceFactor;
+                        if (highway != null)
+                        {
+                            if (frames == 2) input.Capture();
+                            if (frames > 2) input.Keyboard.Press("KeyW");
+                            if (frames == 12) input.Keyboard.Press("KeyV");
+                            if (frames == 70) settings.ColumnInterlaceFactor = 2;
+                            if (frames == 240) settings.ColumnInterlaceFactor = 3;
+                            var position = game.Scene.Player.Transform.Position;
+                            var map = highway.RendererMap;
+                            var y = (int)position.Y;
+                            var cell = map.Cells[y * map.Width + (int)position.X];
+                            captureTunnel = !tunnelCaptured && !cell.Flags.HasFlag(RenderCellFlags.SkyCeiling) &&
+                                y % GeneratedHighway.SectionLength >= 8;
+                            columnMode = settings.ColumnInterlaceFactor;
+                            if (captureTunnel) settings.ColumnInterlaceFactor = 1;
+                            elapsed = 1000f / 60;
+                        }
+                        else if (raceSmoke)
                         {
                             if (frames == 2) input.Capture();
                             if (frames > 2 && frames < 480) input.Keyboard.Press("KeyW");
@@ -118,7 +158,24 @@ public static class NativeGame
                             elapsed = 1000f / 60;
                         }
                         game.Frame(elapsed, viewport, preferences); frames++;
-                        if (smoke && frames >= 520)
+                        if (highway != null)
+                        {
+                            if (frames == 12) renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-cockpit.png"), ui.Bitmap);
+                            if (frames == 18) renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-chase.png"), ui.Bitmap);
+                            if (captureTunnel)
+                            {
+                                renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-tunnel.png"), ui.Bitmap);
+                                tunnelCaptured = true;
+                                settings.ColumnInterlaceFactor = columnMode;
+                            }
+                            if (highway.Revision >= 5 && tunnelCaptured)
+                            {
+                                Console.WriteLine($"PASS: SDL generated highway smoke test, {frames} frames, {highway.Revision - 1} window swaps, GPU readback; driver={renderer.Driver}");
+                                break;
+                            }
+                            if (frames >= 1200) throw new InvalidOperationException("The highway did not stream through enough districts.");
+                        }
+                        if (raceSmoke && frames >= 520)
                         {
                             if (game.Difficulty != RaceDifficulty.Easy || game.Scene.PlayerRaceState?.Phase != RacePhase.AwaitingStart)
                                 throw new InvalidOperationException("Restart did not create a fresh Easy race.");

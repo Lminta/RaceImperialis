@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="stone" x2="1" y2=".17">
+      <stop stop-color="#4e493c"/>
+      <stop offset=".48" stop-color="#a19a84"/>
+      <stop offset=".62" stop-color="#837863"/>
+      <stop offset="1" stop-color="#514338"/>
+    </linearGradient>
+  </defs>
+  <path fill="#242724" d="M77 512v-21h26v-21h25v-23h37l20-48 16-208-16-53 16-19 30-53 25-63 25 63 30 53 16 19-16 53 16 208 20 48h37v23h25v21h26v21z"/>
+  <path fill="url(#stone)" d="M97 496h318v16H97zM119 475h274v20H119zM145 452h222v23H145zM172 447l23-43h122l23 43zM197 401l18-216h82l18 216zM197 139l59-123 59 123-20 43h-78z"/>
+  <path fill="#3d392d" d="M224 198h64l10 192h-84zM212 138l44-78 44 78-13 38h-62z"/>
+  <path fill="#b68f4e" d="M252 219h8v148h-8zM256 120l18 22-18 21-18-21z"/>
+  <path fill="#c4b694" d="M197 400h119v5H197zM145 451h223v4H145zM120 472h272v4H120zM101 495h312v4H101zM216 181h79v5h-79z"/>
+  <path stroke="#5d5343" stroke-width="4" d="M152 469h216m-233 22h251m-199-55h139M222 90l22-43"/>
+  <path stroke="#c8b58c" stroke-width="3" d="m217 213-13 176m61-342 37 85"/>
+</svg>

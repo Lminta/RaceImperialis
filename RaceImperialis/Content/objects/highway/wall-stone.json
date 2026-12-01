@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3006,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3002,
+  "textures": {
+    "north": "textures/highway/stone-wall.svg",
+    "east": "textures/highway/stone-wall.svg",
+    "south": "textures/highway/stone-wall.svg",
+    "west": "textures/highway/stone-wall.svg"
+  },
+  "impactMaterial": "hard"
+}
