@@ -317,6 +317,11 @@ public sealed class GeneratedHighway : IMap
                 var opposingEdge = opposing.Center + opposing.HalfWidth;
                 var medianWidth = mainEdge - opposingEdge;
                 var medianTile = (int)MathF.Floor((mainEdge + opposingEdge) / 2);
+                // A pillar blocks its whole grid cell. Keep that cell beyond the painted lanes.
+                var leftPillar = Math.Min(left, (int)MathF.Floor(mainEdge - .12f) - 1);
+                var rightPillar = Math.Max(right, (int)MathF.Ceiling(road.Center + road.HalfWidth + .12f));
+                var pillar = district == District.Boulevard && row is 10 or 34 ? Obelisk
+                    : row % 12 == 3 + lanternOffset ? Lantern : 0;
                 var portal = district == District.Tunnel && (row == 0 || row == SectionLength - 1);
                 var wall = district switch
                 {
@@ -349,6 +354,12 @@ public sealed class GeneratedHighway : IMap
                             ? (outsideEdge ? TunnelShoulder : TunnelRoad) : (outsideEdge ? Shoulder : Road);
                         continue;
                     }
+                    if (!end && ramp == null && district != District.Tunnel && pillar != 0 &&
+                        (x == rightPillar || x == leftPillar && x > opposingRight))
+                    {
+                        cells[x][y] = pillar;
+                        continue;
+                    }
                     if (!end && ramp == null && row == landmarkRow && x == landmarkX && district != District.Tunnel)
                     {
                         cells[x][y] = district == District.Industrial ? Bastion : Spire;
@@ -364,8 +375,6 @@ public sealed class GeneratedHighway : IMap
                     cells[x][y] = highwayEdge switch
                     {
                         true when district == District.Tunnel => TunnelShoulder,
-                        true when ramp == null && district == District.Boulevard && row is 10 or 34 => Obelisk,
-                        true when ramp == null && row % 12 == 3 + lanternOffset => Lantern,
                         true => Shoulder,
                         _ when obstacle is { } block && row == block.Row &&
                             x == (int)MathF.Floor(road.LaneCenter(block.Lane)) => block.ObjectId,

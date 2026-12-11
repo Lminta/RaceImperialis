@@ -7,4 +7,4 @@ checks += await GeneratedHighwayChecks.RunAsync(root.FullName);
 checks += await HighwayTrafficChecks.RunAsync(root.FullName);
 checks += await GraphicsOptionsChecks.RunAsync();
 checks += NativeRuntimeChecks.Run(root.FullName);
-Console.WriteLine($"PASS: {checks} Race Imperialis assertions (assets, countdown, difficulties, driving, highway streaming and traffic, pause, restart, finishing, and graphics preferences).");
+Console.WriteLine($"PASS: {checks} Race Imperialis assertions (assets, countdown, driving, highway streaming and traffic, pause, restart, finishing, and graphics preferences).");

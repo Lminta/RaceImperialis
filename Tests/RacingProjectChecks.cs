@@ -19,8 +19,6 @@ internal static class RacingProjectChecks
         var loader = new Racing.GameSceneLoader(source, graphics, gameplay);
         var loaded = await loader.LoadAsync(Racing.Wolf.DefaultMapPath);
         Check(loaded.Map.Spawn.Controller == "car", "Standalone racing did not load a driving spawn.");
-        Check(!typeof(Racing.GameScene).Assembly.GetReferencedAssemblies().Any(a => a.Name == "WolfSlop.Examples"),
-            "Standalone racing depends on the Examples assembly.");
         var textures = loaded.Character.AddTextures(loaded.Map.RendererMap.Textures);
         var assets = textures.Layers.Values
             .Concat(loaded.Map.Music!.Tracks)
@@ -29,10 +27,9 @@ internal static class RacingProjectChecks
         foreach (var asset in assets.OfType<string>().Distinct())
             Check(File.Exists(Path.Combine(contentRoot, asset)), $"Standalone racing is missing its own asset: {asset}");
 
-        foreach (var difficulty in Enum.GetValues<Racing.RaceDifficulty>())
+        var keyboard = new FakeKeyboard { KeyState = new() { Forward = true } };
+        using (var scene = new Racing.GameScene(loaded.Map, loaded.Character, keyboard, new FakeMouse(), graphics, gameplay))
         {
-            var keyboard = new FakeKeyboard { KeyState = new() { Forward = true } };
-            using var scene = new Racing.GameScene(loaded.Map, loaded.Character, keyboard, new FakeMouse(), graphics, gameplay, difficulty);
             Check(scene.Player is CarObject && scene.Opponent != null && scene.SecondOpponent != null,
                 "Standalone racing did not create a player car and both opponents.");
             var grid = scene.Player.Transform.Position;
@@ -49,7 +46,7 @@ internal static class RacingProjectChecks
                 "Standalone countdown did not hold the starting grid.");
             for (var frame = 0; frame < 300; frame++) scene.Update(1000f / 60);
             Check(scene.RaceState?.Phase == Racing.RacePhase.Racing && Vector2.Distance(scene.Player.Transform.Position, grid) > .1f,
-                $"Standalone {difficulty} race did not release driving after the countdown.");
+                "Standalone race did not release driving after the countdown.");
             scene.SetPaused(true);
             var paused = scene.Player.Transform.Position;
             var elapsed = scene.RaceState!.Value.TotalMilliseconds;

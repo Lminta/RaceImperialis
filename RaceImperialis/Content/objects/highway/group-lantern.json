@@ -2,7 +2,8 @@
   "type": "spriteGroup",
   "id": 3010,
   "raycastTransparent": true,
-  "collides": false,
+  "collides": true,
+  "impactMaterial": "metal",
   "passageId": 3002,
   "sprites": [
     {
