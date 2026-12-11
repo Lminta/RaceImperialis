@@ -17,7 +17,13 @@ public sealed record RaceSettings
 
 public sealed record GameplaySettings
 {
-    public CarSettings Car { get; init; } = new();
+    public CarSettings Car { get; init; } = new()
+    {
+        Length = 4.81f / CarSettings.MetersPerBlock,
+        Width = 1.92f / CarSettings.MetersPerBlock,
+        Height = 1.40f / CarSettings.MetersPerBlock,
+        Wheelbase = 2.72f / CarSettings.MetersPerBlock
+    };
     public RaceSettings Race { get; init; } = new();
     public OpponentSettings Opponents { get; init; } = new();
     public CameraShakeSettings CameraShake { get; init; } = new();

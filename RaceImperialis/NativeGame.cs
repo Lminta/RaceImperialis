@@ -83,6 +83,8 @@ public static class NativeGame
                     var smokeArtifacts = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "native-" + renderer.Driver);
                     var tunnelCaptured = false;
                     var bendCaptured = false;
+                    var junctionCaptured = false;
+                    var oncomingCaptured = false;
                     double pausedTime = 0;
                     while (!quit)
                     {
@@ -115,6 +117,8 @@ public static class NativeGame
                         if (quit) break;
                         var captureTunnel = false;
                         var captureBend = false;
+                        var captureJunction = false;
+                        var captureOncoming = false;
                         var columnMode = settings.ColumnInterlaceFactor;
                         if (highway != null)
                         {
@@ -130,8 +134,15 @@ public static class NativeGame
                             captureTunnel = !tunnelCaptured && !cell.Flags.HasFlag(RenderCellFlags.SkyCeiling) &&
                                 y % GeneratedHighway.SectionLength >= 8;
                             captureBend = !bendCaptured && highway.DistanceAt(position) >= GeneratedHighway.SectionLength + 5;
+                            var ahead = position.Y + 24;
+                            captureJunction = !junctionCaptured && highway.RampAt(ahead) is { } ramp &&
+                                MathF.Abs(ramp.Center - highway.RoadAt(ahead).Center) > 13;
+                            captureOncoming = !oncomingCaptured && frames > 18 && game.Scene.Traffic!.Vehicles.Any(vehicle =>
+                                vehicle.Driver.DirectionSign < 0 &&
+                                vehicle.Car.Transform.Position.Y - position.Y is > 4 and < 9);
                             columnMode = settings.ColumnInterlaceFactor;
-                            if (captureTunnel || captureBend) settings.ColumnInterlaceFactor = 1;
+                            if (captureTunnel || captureBend || captureJunction || captureOncoming)
+                                settings.ColumnInterlaceFactor = 1;
                             elapsed = 1000f / 60;
                         }
                         else if (raceSmoke)
@@ -182,13 +193,24 @@ public static class NativeGame
                                 renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-bend.png"), ui.Bitmap);
                                 bendCaptured = true;
                             }
-                            if (captureTunnel || captureBend) settings.ColumnInterlaceFactor = columnMode;
-                            if (highway.Revision >= 5 && tunnelCaptured)
+                            if (captureJunction)
+                            {
+                                renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-junction.png"), ui.Bitmap);
+                                junctionCaptured = true;
+                            }
+                            if (captureOncoming)
+                            {
+                                renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-oncoming.png"), ui.Bitmap);
+                                oncomingCaptured = true;
+                            }
+                            if (captureTunnel || captureBend || captureJunction || captureOncoming)
+                                settings.ColumnInterlaceFactor = columnMode;
+                            if (highway.Revision >= 5 && tunnelCaptured && junctionCaptured && oncomingCaptured)
                             {
                                 Console.WriteLine($"PASS: SDL generated highway smoke test, {frames} frames, {highway.Revision - 1} window swaps, GPU readback; driver={renderer.Driver}");
                                 break;
                             }
-                            if (frames >= 2400) throw new InvalidOperationException("The highway did not stream through enough districts.");
+                            if (frames >= 3600) throw new InvalidOperationException("The highway did not stream through the junction and districts.");
                         }
                         if (raceSmoke && frames >= 520)
                         {

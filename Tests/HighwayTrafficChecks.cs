@@ -38,6 +38,20 @@ internal static class HighwayTrafficChecks
         using var differentSeed = await LoadScene(seed + 1);
         var highway = (GeneratedHighway)scene.Map;
         var initial = Capture(scene);
+        var playerCar = (CarObject)scene.Player;
+        var civilian = scene.Traffic!.Vehicles.First(vehicle => vehicle.Driver.DirectionSign > 0).Car;
+        var approaching = scene.Traffic.Vehicles.Where(vehicle => vehicle.Driver.DirectionSign < 0).ToArray();
+        Check(approaching.Length >= 2 && approaching.All(vehicle => vehicle.Car.Transform.Rotation.Y < 0 &&
+                vehicle.Car.Controller.Velocity.Y < 0 &&
+                vehicle.Car.Transform.Position.X < highway.RoadAt(vehicle.Car.Transform.Position.Y).Center),
+            "Oncoming traffic did not spawn facing and moving toward the player on the opposing carriageway.");
+        var playerWidth = playerCar.Settings.Width * CarSettings.MetersPerBlock;
+        var civilianWidth = civilian.Settings.Width * CarSettings.MetersPerBlock;
+        var laneWidth = highway.RendererMap.RoadLaneWidth * CarSettings.MetersPerBlock;
+        Check(MathF.Abs(laneWidth - 3.6f) < .01f &&
+                civilianWidth is >= 1.75f and <= 1.85f && playerWidth / civilianWidth is > 1 and < 1.10f &&
+                playerCar.Settings.Length / civilian.Settings.Length is > 1 and < 1.10f,
+            "The highway lanes or vehicle footprints are out of scale.");
         Check(initial.Length >= 2 && initial.Length <= HighwayTraffic.MaxVehicles &&
                 initial.All(pose => pose.Position.Y > scene.PlayerPose.Position.Y),
             "The highway did not start with a bounded group of vehicles ahead of the player.");
@@ -87,7 +101,7 @@ internal static class HighwayTrafficChecks
                     throw new Exception($"Traffic car {vehicle.Id} exceeded the player speed limit or entered blocked road at {pose.Position}.");
                 var localSection = (int)pose.Position.Y / GeneratedHighway.SectionLength;
                 var row = pose.Position.Y % GeneratedHighway.SectionLength;
-                passedObstacle |= highway.ObstacleAt(highway.FirstSection + localSection) is { } obstacle &&
+                passedObstacle |= vehicle.Driver.DirectionSign > 0 && highway.ObstacleAt(highway.FirstSection + localSection) is { } obstacle &&
                     row >= obstacle.Row && row < obstacle.Row + 2;
             }
             foreach (var pose in traffic)
@@ -116,19 +130,33 @@ internal static class HighwayTrafficChecks
         Check(rebasedHighway.FirstSection == firstSection + 1 && retained.Length > 0 &&
                 retained.All(pose => RemainedInWorldSpace(beforeRebase[pose.Id], pose)),
             "Moving the highway window changed the world position, speed, or intent of a retained vehicle.");
+        var mergedFromClosingLane = false;
         for (var window = 0; window < 12; window++)
         {
             player.Controller.ResolveCarContact(new(rebasedHighway.RoadAt(y).Center, y), Vector2.Zero);
-            for (var frame = 0; frame < 45; frame++) rebased.Update(FrameTime);
+            for (var frame = 0; frame < 45; frame++)
+            {
+                rebased.Update(FrameTime);
+                foreach (var vehicle in rebased.Traffic!.Vehicles)
+                {
+                    var trafficDriver = vehicle.Driver;
+                    var roadAhead = rebasedHighway.RoadAt(vehicle.Car.Transform.Position.Y + 29);
+                    mergedFromClosingLane |= trafficDriver.TargetLane < trafficDriver.Lane &&
+                        roadAhead.WidthOfLane(trafficDriver.Lane) < GeneratedHighway.MinimumMergeLaneWidth &&
+                        roadAhead.WidthOfLane(trafficDriver.TargetLane) >= GeneratedHighway.MinimumMergeLaneWidth;
+                }
+            }
         }
         Check(rebasedHighway.FirstSection == firstSection + 13 &&
                 rebased.Traffic!.Vehicles.Count is > 0 and <= HighwayTraffic.MaxVehicles &&
                 rebased.Traffic.Vehicles.All(car => !beforeRebase.ContainsKey(car.Id)),
             "Traffic did not retire and refill its bounded population as the player advanced.");
 
+        Check(mergedFromClosingLane, "Traffic did not steer into a continuing lane before its current lane closed.");
+
         using var restarted = await LoadScene(seed);
         Check(initial.SequenceEqual(Capture(restarted)), "Reloading a seed did not reset traffic.");
-        var first = restarted.Traffic!.Vehicles.MinBy(vehicle => vehicle.Car.Transform.Position.Y)!.Car;
+        var first = restarted.Traffic!.Vehicles.Where(vehicle => vehicle.Driver.DirectionSign > 0).MinBy(vehicle => vehicle.Car.Transform.Position.Y)!.Car;
         var driver = (CarObject)restarted.Player;
         var firstPose = first.Transform;
         var gap = (driver.Settings.Length + first.Settings.Length) / 2 + .08f;
@@ -142,6 +170,20 @@ internal static class HighwayTrafficChecks
             contact = audio.Impacts.Any(impact => impact.Material == "car");
         }
         Check(contact && driver.Controller.Speed < 15, "The player could drive through a traffic vehicle instead of contacting it.");
+
+        using var headOn = await LoadScene(seed);
+        var oncoming = headOn.Traffic!.Vehicles.Where(vehicle => vehicle.Driver.DirectionSign < 0)
+            .MinBy(vehicle => vehicle.Car.Transform.Position.Y)!.Car;
+        var headOnPlayer = (CarObject)headOn.Player;
+        var oncomingPose = oncoming.Transform;
+        var headOnGap = (headOnPlayer.Settings.Length + oncoming.Settings.Length) / 2 + .1f;
+        headOnPlayer.Transform = headOnPlayer.Transform with { Rotation = -oncomingPose.Rotation };
+        headOnPlayer.Controller.ResolveCarContact(oncomingPose.Position + oncomingPose.Rotation * headOnGap,
+            -oncomingPose.Rotation * 12);
+        headOn.Update(FrameTime);
+        var headOnAudio = headOn.CaptureAudioFrame(headOn.CaptureFrame(), true, FrameTime / 1000);
+        Check(headOnAudio.Impacts.Any(impact => impact.Material == "car") && headOnPlayer.Controller.Speed < 12,
+            "Driving against traffic did not produce a head-on collision.");
         return count;
     }
 

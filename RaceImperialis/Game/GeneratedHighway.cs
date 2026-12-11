@@ -4,7 +4,7 @@ using WolfSlop.Engine.Graphics;
 
 namespace RaceImperialis.Game;
 
-/// <summary>A seeded, forward-streaming road in a bounded tile map.</summary>
+/// <summary>A seeded highway that streams both directions in a bounded tile map.</summary>
 public sealed class GeneratedHighway : IMap
 {
     public const int DefaultSeed = 1;
@@ -14,35 +14,120 @@ public sealed class GeneratedHighway : IMap
     public const float MaxRenderDistance = 120;
     private const long InitialSection = -3;
     private const int AdvanceAt = 4 * SectionLength;
+    private const int RetreatAt = 128;
+    private const float OpposingHalfWidth = LaneWidth;
     private const int StartOffset = 16;
-    private const int SectionsPerGroup = 8;
-    private const int StandardHalfWidth = 6, NarrowHalfWidth = 4, WideHalfWidth = 8;
+    private const int SectionsPerGroup = 12;
+    private const int ExitSlot = 8, SplitSlot = 9, EntrySlot = 11;
+    private const float RampHalfWidth = LaneWidth / 2;
+    private const float RoadCenter = WindowWidth / 2f;
+    internal const int MaxLanes = 4;
+    internal const int FirstLane = -1, LastLane = FirstLane + MaxLanes - 1;
+    internal const float WallClearance = .5f;
+    internal const float PaintedMedianLimit = 1.5f;
+    internal const float LaneWidth = 3.6f / CarSettings.MetersPerBlock;
+    internal const float MinimumMergeLaneWidth = LaneWidth * .9875f;
+    private const float NarrowHalfWidth = 2 * LaneWidth / 2;
+    private const float StandardHalfWidth = 3 * LaneWidth / 2;
+    private const float WideHalfWidth = MaxLanes * LaneWidth / 2;
     private const int Road = 3000, Shoulder = 3002;
     private const int TunnelRoad = 3003, TunnelShoulder = 3005;
     private const int StoneWall = 3006, IndustrialWall = 3007, TunnelWall = 3008, PortalWall = 3009;
     private const int Lantern = 3010, Obelisk = 3011, LanternSprite = 3012, ObeliskSprite = 3013;
     private const int Barricade = 3014, RoadCrate = 3015, TunnelBarricade = 3016, TunnelRoadCrate = 3017;
     private const int Bastion = 3020, Spire = 3021, BastionSprite = 3022, SpireSprite = 3023;
+    private const int MedianBarrier = 3024, MedianSide = 3025, MedianEnd = 3026;
+
+    // At the group seams the two directions share a painted center line. Between seams,
+    // the median widens to a barrier, a divided stretch, or the space for both interchange ramps.
+    private static readonly float[] MedianWidths = [0, 4, 4, 4, 9, 9, 0, 0, 4, 26, 26, 26, 0];
 
     private enum District { Boulevard, Tunnel, Industrial }
 
-    private readonly record struct RoadSection(float StartCenter, float EndCenter, int StartHalfWidth, int EndHalfWidth)
+    internal readonly record struct RoadCrossSection(float Center, float NominalHalfWidth, float WidthScale)
     {
-        public (float Center, float HalfWidth) Sample(float t)
+        // A row cuts across a bend at an angle. Widen its X span to preserve the width across the road.
+        public float HalfWidth => NominalHalfWidth * WidthScale;
+        public float LaneSpacing => LaneWidth * WidthScale;
+
+        // The partial lane at a taper is shoulder until there is room for the whole lane.
+        public float WidthOfLane(int lane) =>
+            Math.Clamp(2 * NominalHalfWidth - (lane - FirstLane) * LaneWidth, 0, LaneWidth);
+
+        public int LaneCount => (int)((2 * NominalHalfWidth + LaneWidth - MinimumMergeLaneWidth) / LaneWidth);
+
+        public float LaneCenter(int lane) =>
+            Center - HalfWidth + (lane - FirstLane + .5f) * LaneSpacing;
+    }
+
+    private readonly record struct RoadSection(float StartCenter, float EndCenter, float StartHalfWidth, float EndHalfWidth)
+    {
+        public RoadSection Reversed() => new(EndCenter, StartCenter, EndHalfWidth, StartHalfWidth);
+
+        public RoadCrossSection Sample(float t)
         {
             // Match both tangent and curvature to the neighboring section at the seam.
             var blend = t * t * t * (t * (6 * t - 15) + 10);
-            return (StartCenter + (EndCenter - StartCenter) * blend,
-                StartHalfWidth + (EndHalfWidth - StartHalfWidth) * blend);
+            var shift = EndCenter - StartCenter;
+            var guideShift = shift - (EndHalfWidth - StartHalfWidth);
+            var slope = guideShift * 30 * t * t * (1 - t) * (1 - t) / SectionLength;
+            return new(StartCenter + shift * blend, StartHalfWidth + (EndHalfWidth - StartHalfWidth) * blend,
+                MathF.Sqrt(1 + slope * slope));
         }
     }
 
+    private sealed class HighwayRoute(int initialSeed)
+    {
+        private readonly SortedList<long, int> _forwardSeeds = new() { [0] = initialSeed };
+        private readonly SortedList<long, int> _backwardSeeds = new() { [0] = initialSeed };
+        private long _lastForwardSplit;
+        private long _lastBackwardSplit;
+
+        public int SeedAt(long section)
+        {
+            var seeds = section < 0 ? _backwardSeeds : _forwardSeeds;
+            var distance = Math.Abs(section);
+            for (var index = seeds.Count - 1; index > 0; index--)
+                if (seeds.Keys[index] <= distance) return seeds.Values[index];
+            return seeds.Values[0];
+        }
+
+        public void ObserveChoice(Vector2 position, long firstSection, long windowShift)
+        {
+            var localSection = (long)MathF.Floor(position.Y / SectionLength);
+            var section = firstSection + localSection;
+            if (section == 0 || Math.Sign(section) != Math.Sign(windowShift)) return;
+
+            var distance = Math.Abs(section);
+            ref var lastSplit = ref (section < 0 ? ref _lastBackwardSplit : ref _lastForwardSplit);
+            if (distance <= lastSplit || SlotAt(distance) != SplitSlot) return;
+
+            lastSplit = distance;
+            var seed = SeedAt(section);
+            var fraction = position.Y / SectionLength - localSection;
+            var ramp = GetRampSection(seed, section)!.Value.Sample(fraction);
+            var opposingRamp = GetOpposingRampSection(seed, section)!.Value.Sample(fraction);
+            var takeForwardRamp = MathF.Abs(position.X - ramp.Center) <= ramp.HalfWidth + WallClearance;
+            var takeOpposingRamp = MathF.Abs(position.X - opposingRamp.Center) <= opposingRamp.HalfWidth + WallClearance;
+            if (takeForwardRamp || takeOpposingRamp)
+            {
+                // Keep the junction stable and choose the next group beyond the visible road.
+                var seeds = section < 0 ? _backwardSeeds : _forwardSeeds;
+                var nextGroup = distance + SectionsPerGroup - SplitSlot;
+                var choice = takeOpposingRamp ? ~section : section;
+                seeds.Add(nextGroup, seed ^ unchecked((int)(Mix(seed, choice) | 1)));
+            }
+        }
+    }
+
+    private readonly HighwayRoute _route;
     private readonly TileMap _map;
     private readonly TextureCatalog _textures;
 
-    private GeneratedHighway(int seed, TileMap map)
+    private GeneratedHighway(int seed, HighwayRoute route, TileMap map)
     {
         Seed = seed;
+        _route = route;
         _map = map;
         _textures = map.RendererMap.Textures;
         RendererMap = PrepareRenderMap(InitialSection);
@@ -67,18 +152,44 @@ public sealed class GeneratedHighway : IMap
     public double DistanceAt(Vector2 localPosition) =>
         (double)FirstSection * SectionLength + localPosition.Y - StartOffset;
 
-    internal (float Center, float HalfWidth) RoadAt(float localY)
+    internal RoadCrossSection RoadAt(float localY)
     {
         var localSection = (long)MathF.Floor(localY / SectionLength);
-        return GetRoadSection(Seed, FirstSection + localSection).Sample(localY / SectionLength - localSection);
+        var section = FirstSection + localSection;
+        return GetRoadSection(_route.SeedAt(section), section).Sample(localY / SectionLength - localSection);
     }
 
-    internal (int Lane, int Row, int ObjectId)? ObstacleAt(long section) => GetObstacle(Seed, section);
+    internal RoadCrossSection? RampAt(float localY)
+    {
+        var localSection = (long)MathF.Floor(localY / SectionLength);
+        var section = FirstSection + localSection;
+        return GetRampSection(_route.SeedAt(section), section)?.Sample(localY / SectionLength - localSection);
+    }
+
+    internal RoadCrossSection OpposingRoadAt(float localY)
+    {
+        var localSection = (long)MathF.Floor(localY / SectionLength);
+        var section = FirstSection + localSection;
+        return GetOpposingSection(_route.SeedAt(section), section).Sample(localY / SectionLength - localSection);
+    }
+
+    internal RoadCrossSection? OpposingRampAt(float localY)
+    {
+        var localSection = (long)MathF.Floor(localY / SectionLength);
+        var section = FirstSection + localSection;
+        return GetOpposingRampSection(_route.SeedAt(section), section)?.Sample(localY / SectionLength - localSection);
+    }
+
+    internal RoadCrossSection TrafficRoadAt(float y, int direction, bool usesRamp) =>
+        direction > 0 ? RoadAt(y) : (usesRamp ? OpposingRampAt(y) : null) ?? OpposingRoadAt(y);
+
+    internal (int Lane, int Row, int ObjectId)? ObstacleAt(long section) => GetObstacle(_route.SeedAt(section), section);
 
     internal static async Task<GeneratedHighway> LoadAsync(IAssetSource assets, RendererSettings settings, int seed,
         CancellationToken cancellationToken)
     {
         const string objectDirectory = "../objects/highway/";
+        var route = new HighwayRoute(seed);
         var definition = new MapDefinition
         {
             Objects = new()
@@ -102,16 +213,19 @@ public sealed class GeneratedHighway : IMap
                 [Bastion] = objectDirectory + "group-capital-bastion.json",
                 [Spire] = objectDirectory + "group-capital-spire.json",
                 [BastionSprite] = objectDirectory + "sprite-capital-bastion.json",
-                [SpireSprite] = objectDirectory + "sprite-capital-spire.json"
+                [SpireSprite] = objectDirectory + "sprite-capital-spire.json",
+                [MedianBarrier] = objectDirectory + "group-median-barrier.json",
+                [MedianSide] = objectDirectory + "sprite-median-side.json",
+                [MedianEnd] = objectDirectory + "sprite-median-end.json"
             },
-            WorldMap = BuildWindow(seed, InitialSection),
+            WorldMap = BuildWindow(route, InitialSection),
             Sky = new() { Texture = "textures/skyboxes/capital-city.jpg" },
             Music = new() { Tracks = ["music/alex-morgan-phonk-aggressive-drift-night-573644.mp3"] }
         };
         // Load objects for later windows as well. The opening window uses every texture, including both obstacle styles.
         var palette = definition with { WorldMap = [definition.Objects.Keys.ToArray()] };
         var objects = await MapObjectLoader.LoadAsync(assets, "maps/generated-highway.json", palette, cancellationToken);
-        var highway = new GeneratedHighway(seed, new TileMap(definition, objects, settings.MaxMapWidth, settings.MaxMapHeight));
+        var highway = new GeneratedHighway(seed, route, new TileMap(definition, objects, settings.MaxMapWidth, settings.MaxMapHeight));
         highway.Spawn.Validate();
         if (!highway.NavigationMap.IsWalkable((int)highway.Spawn.X, (int)highway.Spawn.Y))
             throw new InvalidDataException("Highway spawn must be on the road.");
@@ -120,10 +234,13 @@ public sealed class GeneratedHighway : IMap
 
     internal bool TryAdvance(ref Vector2 position)
     {
-        if (position.Y < AdvanceAt) return false;
-        var count = (long)((position.Y - AdvanceAt) / SectionLength) + 1;
+        if (position.Y >= RetreatAt && position.Y < AdvanceAt) return false;
+        var count = position.Y >= AdvanceAt
+            ? (long)((position.Y - AdvanceAt) / SectionLength) + 1
+            : -(long)((RetreatAt - position.Y) / SectionLength) - 1;
         var nextSection = checked(FirstSection + count);
-        _map.ReplaceMap(BuildWindow(Seed, nextSection));
+        _route.ObserveChoice(position, FirstSection, count);
+        _map.ReplaceMap(BuildWindow(_route, nextSection));
         RendererMap = PrepareRenderMap(nextSection);
         FirstSection = nextSection;
         position.Y -= count * SectionLength;
@@ -133,21 +250,36 @@ public sealed class GeneratedHighway : IMap
     private RenderMap PrepareRenderMap(long firstSection)
     {
         var samples = new Vector2[WindowLength + 1];
+        var ramps = new Vector2[samples.Length];
+        var opposing = new Vector2[samples.Length];
+        var opposingRamps = new Vector2[samples.Length];
         for (var y = 0; y < samples.Length; y++)
         {
-            var road = GetRoadSection(Seed, firstSection + y / SectionLength)
-                .Sample((y % SectionLength) / (float)SectionLength);
-            samples[y] = new(road.Center, road.HalfWidth);
+            var section = firstSection + y / SectionLength;
+            var seed = _route.SeedAt(section);
+            var fraction = (y % SectionLength) / (float)SectionLength;
+            var road = GetRoadSection(seed, section).Sample(fraction);
+            samples[y] = new(road.Center, road.NominalHalfWidth);
+            var other = GetOpposingSection(seed, section).Sample(fraction);
+            opposing[y] = new(other.Center, other.NominalHalfWidth);
+            if (GetRampSection(seed, section)?.Sample(fraction) is { } ramp)
+                ramps[y] = new(ramp.Center, ramp.NominalHalfWidth);
+            if (GetOpposingRampSection(seed, section)?.Sample(fraction) is { } otherRamp)
+                opposingRamps[y] = new(otherRamp.Center, otherRamp.NominalHalfWidth);
         }
         return _map.RendererMap with
         {
             Textures = _textures,
             FogColor = new(.28f, .36f, .42f),
-            RoadMarkings = Array.AsReadOnly(samples)
+            RoadMarkings = Array.AsReadOnly(samples),
+            RampMarkings = Array.AsReadOnly(ramps),
+            OpposingRoadMarkings = Array.AsReadOnly(opposing),
+            OpposingRampMarkings = Array.AsReadOnly(opposingRamps),
+            RoadLaneWidth = LaneWidth
         };
     }
 
-    private static int[][] BuildWindow(int seed, long firstSection)
+    private static int[][] BuildWindow(HighwayRoute route, long firstSection)
     {
         var cells = new int[WindowWidth][];
         for (var x = 0; x < WindowWidth; x++) cells[x] = new int[WindowLength];
@@ -155,8 +287,12 @@ public sealed class GeneratedHighway : IMap
         for (var offset = 0; offset < WindowLength; offset += SectionLength)
         {
             var section = firstSection + offset / SectionLength;
+            var seed = route.SeedAt(section);
             var district = GetDistrict(seed, section);
             var roadSection = GetRoadSection(seed, section);
+            var rampSection = GetRampSection(seed, section);
+            var opposingSection = GetOpposingSection(seed, section);
+            var opposingRampSection = GetOpposingRampSection(seed, section);
             var obstacle = GetObstacle(seed, section);
             var decoration = Mix(seed, section);
             var lanternOffset = (int)(decoration % 3);
@@ -166,10 +302,21 @@ public sealed class GeneratedHighway : IMap
             {
                 var y = offset + row;
                 var end = y == 0 || y == WindowLength - 1;
-                var road = roadSection.Sample((row + .5f) / SectionLength);
-                var center = (int)road.Center;
-                var halfWidth = (int)MathF.Round(road.HalfWidth);
-                var divider = (int)MathF.Round(halfWidth / 3f);
+                var fraction = (row + .5f) / SectionLength;
+                var road = roadSection.Sample(fraction);
+                var ramp = rampSection?.Sample(fraction);
+                var opposing = opposingSection.Sample(fraction);
+                var opposingRamp = opposingRampSection?.Sample(fraction);
+                // The coarse wall grid needs a shoulder between its steps and the painted road edge.
+                var (left, right) = RoadTiles(road);
+                var (rampLeft, rampRight) = RoadTiles(ramp);
+                var (opposingLeft, opposingRight) = RoadTiles(opposing);
+                var (opposingRampLeft, opposingRampRight) = RoadTiles(opposingRamp);
+                var landmarkX = landmarkSide < 0 ? opposingLeft - 5 : right + 5;
+                var mainEdge = road.Center - road.HalfWidth;
+                var opposingEdge = opposing.Center + opposing.HalfWidth;
+                var medianWidth = mainEdge - opposingEdge;
+                var medianTile = (int)MathF.Floor((mainEdge + opposingEdge) / 2);
                 var portal = district == District.Tunnel && (row == 0 || row == SectionLength - 1);
                 var wall = district switch
                 {
@@ -179,29 +326,49 @@ public sealed class GeneratedHighway : IMap
                 };
                 for (var x = 0; x < WindowWidth; x++)
                 {
-                    var across = x - center;
-                    var distanceFromCenter = Math.Abs(across);
-                    if (!end && row == landmarkRow && across == landmarkSide * (halfWidth + 5) &&
-                        district != District.Tunnel)
+                    var highwayEdge = x == left || x == right;
+                    var onHighway = x >= left && x <= right;
+                    var onOpposing = x >= opposingLeft && x <= opposingRight;
+                    var onRamp = x >= rampLeft && x <= rampRight;
+                    var onOpposingRamp = x >= opposingRampLeft && x <= opposingRampRight;
+                    if (!end && medianWidth <= PaintedMedianLimit && x > opposingRight && x < left)
+                    {
+                        cells[x][y] = district == District.Tunnel ? TunnelRoad : Road;
+                        continue;
+                    }
+                    if (!end && !onRamp && !onOpposingRamp && x == medianTile && medianWidth is > PaintedMedianLimit and < 6)
+                    {
+                        cells[x][y] = district == District.Tunnel ? wall : MedianBarrier;
+                        continue;
+                    }
+                    if (!end && (onRamp || onOpposingRamp || onOpposing && (!onHighway || highwayEdge)))
+                    {
+                        var outsideEdge = x == opposingLeft || x == opposingRight && !onHighway ||
+                            !onHighway && (x == rampLeft || x == rampRight || x == opposingRampLeft || x == opposingRampRight);
+                        cells[x][y] = district == District.Tunnel
+                            ? (outsideEdge ? TunnelShoulder : TunnelRoad) : (outsideEdge ? Shoulder : Road);
+                        continue;
+                    }
+                    if (!end && ramp == null && row == landmarkRow && x == landmarkX && district != District.Tunnel)
                     {
                         cells[x][y] = district == District.Industrial ? Bastion : Spire;
                         continue;
                     }
-                    if (end || distanceFromCenter > halfWidth)
+                    if (end || x < left || x > right)
                     {
-                        cells[x][y] = wall;
+                        var median = x > opposingRight && x < left && left - opposingRight <= 6;
+                        cells[x][y] = !end && median && district != District.Tunnel ? MedianBarrier : wall;
                         continue;
                     }
 
-                    var lane = distanceFromCenter < divider ? 0 : Math.Sign(across);
-                    cells[x][y] = distanceFromCenter switch
+                    cells[x][y] = highwayEdge switch
                     {
-                        _ when distanceFromCenter == halfWidth && district == District.Tunnel => TunnelShoulder,
-                        _ when distanceFromCenter == halfWidth && district == District.Boulevard && row is 10 or 34 => Obelisk,
-                        _ when distanceFromCenter == halfWidth && row % 12 == 3 + lanternOffset => Lantern,
-                        _ when distanceFromCenter == halfWidth => Shoulder,
-                        _ when distanceFromCenter != divider && obstacle is { } block && lane == block.Lane &&
-                            row >= block.Row && row < block.Row + 2 => block.ObjectId,
+                        true when district == District.Tunnel => TunnelShoulder,
+                        true when ramp == null && district == District.Boulevard && row is 10 or 34 => Obelisk,
+                        true when ramp == null && row % 12 == 3 + lanternOffset => Lantern,
+                        true => Shoulder,
+                        _ when obstacle is { } block && row == block.Row &&
+                            x == (int)MathF.Floor(road.LaneCenter(block.Lane)) => block.ObjectId,
                         _ => district == District.Tunnel ? TunnelRoad : Road
                     };
                 }
@@ -210,26 +377,85 @@ public sealed class GeneratedHighway : IMap
         return cells;
     }
 
+    private static (int Left, int Right) RoadTiles(RoadCrossSection? road) => road is { } band
+        ? (EdgeTile(band.Center - band.HalfWidth - WallClearance), EdgeTile(band.Center + band.HalfWidth + WallClearance))
+        : (WindowWidth, -1);
+
+    private static int EdgeTile(float x) => (int)MathF.Round(x - .5f);
+
     private static RoadSection GetRoadSection(int seed, long section)
     {
-        const float center = WindowWidth / 2f;
-        if (section <= 0) return new(center, center, StandardHalfWidth, StandardHalfWidth);
+        const float center = RoadCenter;
+        if (section < 0) return GetRoadSection(seed, -section).Reversed();
+        if (section == 0 || SlotAt(section) >= ExitSlot)
+            return new(center, center, StandardHalfWidth, StandardHalfWidth);
 
         var group = (section - 1) / SectionsPerGroup;
         var choice = Mix(seed, ~group);
         var shift = 22 + 3 * (int)((choice >> 1) % 3);
         var side = center + ((choice & 1) == 0 ? shift : -shift);
-        return ((section - 1) % SectionsPerGroup) switch
+        return SlotAt(section) switch
         {
-            0 => new(center, side, StandardHalfWidth, StandardHalfWidth),
-            1 => new(side, side, StandardHalfWidth, StandardHalfWidth),
-            2 => new(side, side, StandardHalfWidth, NarrowHalfWidth),
-            3 => new(side, side, NarrowHalfWidth, NarrowHalfWidth),
-            4 => new(side, center, NarrowHalfWidth, NarrowHalfWidth),
-            5 => new(center, center, NarrowHalfWidth, WideHalfWidth),
-            6 => new(center, center, WideHalfWidth, WideHalfWidth),
-            _ => new(center, center, WideHalfWidth, StandardHalfWidth)
+            0 => FromGuide(center, side, StandardHalfWidth, StandardHalfWidth),
+            1 => FromGuide(side, side, StandardHalfWidth, StandardHalfWidth),
+            2 => FromGuide(side, side, StandardHalfWidth, NarrowHalfWidth),
+            3 => FromGuide(side, side, NarrowHalfWidth, NarrowHalfWidth),
+            4 => FromGuide(side, center, NarrowHalfWidth, NarrowHalfWidth),
+            5 => FromGuide(center, center, NarrowHalfWidth, WideHalfWidth),
+            6 => FromGuide(center, center, WideHalfWidth, WideHalfWidth),
+            _ => FromGuide(center, center, WideHalfWidth, StandardHalfWidth)
         };
+
+        // Grow or shrink the paved shoulder on the right without moving the existing lanes.
+        static RoadSection FromGuide(float start, float end, float startWidth, float endWidth) =>
+            new(start + startWidth - StandardHalfWidth, end + endWidth - StandardHalfWidth, startWidth, endWidth);
+    }
+
+    private static long SlotAt(long section) => (section - 1) % SectionsPerGroup;
+
+    private static RoadSection? GetRampSection(int seed, long section)
+    {
+        if (section < 0) return GetRampSection(seed, -section)?.Reversed();
+        if (section == 0 || SlotAt(section) < ExitSlot) return null;
+        var group = (section - 1) / SectionsPerGroup;
+        var side = (Mix(seed, group) & 1) == 0 ? 1 : -1;
+        var merge = RoadCenter + side * (StandardHalfWidth - RampHalfWidth);
+        var split = RoadCenter + side * 17;
+        var outer = RoadCenter + side * 24;
+        return SlotAt(section) switch
+        {
+            ExitSlot => new(merge, split, RampHalfWidth, RampHalfWidth),
+            SplitSlot => new(split, outer, RampHalfWidth, RampHalfWidth),
+            EntrySlot => new(split, merge, RampHalfWidth, RampHalfWidth),
+            _ => new(outer, split, RampHalfWidth, RampHalfWidth)
+        };
+    }
+
+    private static RoadSection GetOpposingSection(int seed, long section)
+    {
+        if (section < 0) return GetOpposingSection(seed, -section).Reversed();
+        var main = GetRoadSection(seed, section);
+        var slot = section == 0 ? 0 : (int)SlotAt(section);
+        var startGap = section == 0 ? 0 : MedianWidths[slot];
+        var endGap = section == 0 ? 0 : MedianWidths[slot + 1];
+        return new(main.StartCenter - main.StartHalfWidth - OpposingHalfWidth - startGap,
+            main.EndCenter - main.EndHalfWidth - OpposingHalfWidth - endGap,
+            OpposingHalfWidth, OpposingHalfWidth);
+    }
+
+    private static RoadSection? GetOpposingRampSection(int seed, long section)
+    {
+        if (section < 0) return GetOpposingRampSection(seed, -section)?.Reversed();
+        if (section == 0 || SlotAt(section) < ExitSlot) return null;
+        var road = GetOpposingSection(seed, section);
+        var (start, end) = SlotAt(section) switch
+        {
+            ExitSlot => (RampHalfWidth, 6f),
+            SplitSlot => (6f, 10f),
+            EntrySlot => (6f, RampHalfWidth),
+            _ => (10f, 6f)
+        };
+        return new(road.StartCenter - start, road.EndCenter - end, RampHalfWidth, RampHalfWidth);
     }
 
     private static (int Lane, int Row, int ObjectId)? GetObstacle(int seed, long section)
@@ -240,18 +466,32 @@ public sealed class GeneratedHighway : IMap
             return ((choice & 1) == 0 ? -1 : 1, 38 + (int)(choice % 5), Barricade);
 
         // Use established lanes on straights, with space to see and pass each blockage.
-        var slot = (section - 1) % SectionsPerGroup;
+        var slot = SlotAt(section);
         if (slot is not (1 or 3 or 6) || slot == 1 && section != 2 && (choice & 4) == 0) return null;
         var crate = section == 2 || (choice & 8) != 0;
         var tunnel = GetDistrict(seed, section) == District.Tunnel;
         var objectId = tunnel ? (crate ? TunnelRoadCrate : TunnelBarricade) : (crate ? RoadCrate : Barricade);
-        return ((int)(choice % 3) - 1, 22 + (int)((choice >> 8) % 5), objectId);
+        var road = GetRoadSection(seed, section).Sample(.5f);
+        var firstLane = (int)(choice % (uint)road.LaneCount);
+        for (var index = 0; index < road.LaneCount; index++)
+        {
+            var laneIndex = (firstLane + index) % road.LaneCount;
+            var lane = FirstLane + laneIndex;
+            var cell = MathF.Floor(road.LaneCenter(lane));
+            // A grid-cell obstacle is 3 m wide. Keep neighboring lanes passable by a car.
+            const float carClearance = 1.05f / CarSettings.MetersPerBlock;
+            if (laneIndex > 0 && cell - road.LaneCenter(lane - 1) < carClearance ||
+                laneIndex + 1 < road.LaneCount && road.LaneCenter(lane + 1) - (cell + 1) < carClearance)
+                continue;
+            return (lane, 22 + (int)((choice >> 8) % 5), objectId);
+        }
+        return null;
     }
 
     private static District GetDistrict(int seed, long section)
     {
         var slot = section % 3;
-        if (section <= 0 || slot == 0) return District.Boulevard;
+        if (section <= 0 || slot == 0 || SlotAt(section) >= ExitSlot) return District.Boulevard;
         var tunnelSlot = (Mix(seed, section / 3) & 1) == 0 ? 1 : 2;
         return slot == tunnelSlot ? District.Tunnel : District.Industrial;
     }

@@ -87,10 +87,10 @@
     }
   },
   "car": {
-    "length": 1.5,
-    "width": 0.6333333,
-    "height": 0.4,
-    "wheelbase": 0.9,
+    "length": 1.6033333,
+    "width": 0.64,
+    "height": 0.4666667,
+    "wheelbase": 0.9066667,
     "stopSpeed": 0.05,
     "maxSteeringDegrees": 10,
     "steeringRateDegrees": 40,

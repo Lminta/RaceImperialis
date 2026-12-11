@@ -1,0 +1,25 @@
+{
+  "type": "spriteGroup",
+  "id": 3024,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3002,
+  "sprites": [
+    {
+      "spriteId": 3025,
+      "offset": { "x": -0.4, "y": 0, "z": -0.32 },
+      "scale": { "x": 1.02, "y": 0.36 }
+    },
+    {
+      "spriteId": 3025,
+      "offset": { "x": 0.4, "y": 0, "z": -0.32 },
+      "scale": { "x": 1.02, "y": 0.36 }
+    },
+    {
+      "spriteId": 3026,
+      "offset": { "x": 0, "y": -0.4, "z": -0.32 },
+      "scale": { "x": 0.8, "y": 0.36 }
+    }
+  ],
+  "impactMaterial": "hard"
+}

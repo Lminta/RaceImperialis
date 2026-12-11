@@ -62,6 +62,7 @@ internal static class GeneratedHighwayChecks
         var straight = false;
         var narrowest = float.PositiveInfinity;
         var widest = 0f;
+        var laneCounts = new HashSet<int>();
         var obstacleLanes = new HashSet<int>();
         var obstacleTypes = new HashSet<int>();
         long? previousObstacleRow = null;
@@ -70,6 +71,7 @@ internal static class GeneratedHighwayChecks
         var steepestLeft = 0f;
         var steepestRight = 0f;
         var previousMarkings = map.RendererMap.RoadMarkings;
+        var previousOpposing = map.RendererMap.OpposingRoadMarkings;
         InspectRoadMarkings(map.RendererMap);
         var sectionsPerWindow = GeneratedHighway.WindowLength / GeneratedHighway.SectionLength;
         for (var section = 0; section < sectionsPerWindow; section++)
@@ -125,7 +127,11 @@ internal static class GeneratedHighwayChecks
             Check(previousMarkings.Skip(GeneratedHighway.SectionLength)
                     .SequenceEqual(renderMap.RoadMarkings.Take(previousMarkings.Count - GeneratedHighway.SectionLength)),
                 "Lane markings moved in the overlapping rows during a section swap.");
+            Check(previousOpposing.Skip(GeneratedHighway.SectionLength)
+                    .SequenceEqual(renderMap.OpposingRoadMarkings.Take(previousOpposing.Count - GeneratedHighway.SectionLength)),
+                "Opposing markings moved across a streaming seam.");
             previousMarkings = renderMap.RoadMarkings;
+            previousOpposing = renderMap.OpposingRoadMarkings;
             Check(textures.Layers.OrderBy(pair => pair.Key).SequenceEqual(renderMap.Textures.Layers.OrderBy(pair => pair.Key)),
                 "Streaming changed a prepared highway texture slot.");
         }
@@ -133,9 +139,11 @@ internal static class GeneratedHighwayChecks
         Check(windows >= 10 && map.Revision == initialRevision + (ulong)windows &&
                 lastDistance > GeneratedHighway.WindowLength && centerObstaclePassed,
             "The highway did not stream a long drive without unexpected revisions or seam impacts.");
-        Check(leftBend && rightBend && straight && narrowest <= 4.1f && widest >= 7.9f,
+        Check(leftBend && rightBend && straight && MathF.Abs(narrowest - GeneratedHighway.LaneWidth) < .001f &&
+                MathF.Abs(widest - 2 * GeneratedHighway.LaneWidth) < .001f,
             "The generated route did not contain both bend directions, straights, constrictions, and widenings.");
         var turnSlope = MathF.Tan(40 * MathF.PI / 180);
+        Check(laneCounts.SetEquals([2, 3, 4]), "Generated highways did not vary between two, three, and four lanes.");
         Check(steepestLeft >= turnSlope && steepestRight >= turnSlope,
             "The lane markings did not follow steep turns in both directions.");
         Check(obstacleCount >= 6 && obstacleLanes.Count > 1 && obstacleTypes.Count > 1,
@@ -146,6 +154,8 @@ internal static class GeneratedHighwayChecks
                 restarted.Map.DistanceAt(new Vector2(spawn.X, spawn.Y)) == 0 &&
                 SameLayout(initialLayout, restarted.Map.WorldMap),
             "Restarting the same seed did not restore the initial highway window and distance.");
+        count += await HighwayJunctionChecks.RunAsync(loader, graphics, gameplay);
+        count += await OpposingHighwayChecks.RunAsync(loader, gameplay);
         return count;
 
         void InspectRoadMarkings(RenderMap renderMap)
@@ -156,7 +166,7 @@ internal static class GeneratedHighwayChecks
             for (var y = 0; y < markings.Count; y++)
             {
                 var road = map.RoadAt(y);
-                if (Vector2.DistanceSquared(markings[y], new(road.Center, road.HalfWidth)) > .000001f)
+                if (Vector2.DistanceSquared(markings[y], new(road.Center, road.NominalHalfWidth)) > .000001f)
                     throw new Exception("The lane-marking samples disagree with the road geometry.");
                 if (y == 0) continue;
                 var slope = markings[y].X - markings[y - 1].X;
@@ -170,6 +180,8 @@ internal static class GeneratedHighwayChecks
             var start = (int)(section - map.FirstSection) * GeneratedHighway.SectionLength;
             var entrance = map.RoadAt(start + .5f);
             var exit = map.RoadAt(start + GeneratedHighway.SectionLength - .5f);
+            laneCounts.Add(entrance.LaneCount);
+            laneCounts.Add(exit.LaneCount);
             var lateralShift = exit.Center - entrance.Center;
             leftBend |= lateralShift < -1;
             rightBend |= lateralShift > 1;
@@ -178,16 +190,40 @@ internal static class GeneratedHighwayChecks
             {
                 var tileRow = start + row;
                 var road = map.RoadAt(tileRow + .5f);
-                narrowest = MathF.Min(narrowest, road.HalfWidth);
-                widest = MathF.Max(widest, road.HalfWidth);
+                narrowest = MathF.Min(narrowest, road.NominalHalfWidth);
+                widest = MathF.Max(widest, road.NominalHalfWidth);
                 if (tileRow == 0 || tileRow == GeneratedHighway.WindowLength - 1) continue;
+                var next = map.RoadAt(tileRow + .51f);
+                var previous = map.RoadAt(tileRow + .49f);
+                var slope = (next.Center - next.NominalHalfWidth) - (previous.Center - previous.NominalHalfWidth);
+                var normalScale = MathF.Sqrt(1 + MathF.Pow(slope / .02f, 2));
+                for (var lane = GeneratedHighway.FirstLane; lane + 1 < GeneratedHighway.FirstLane + road.LaneCount; lane++)
+                {
+                    var width = (road.LaneCenter(lane + 1) - road.LaneCenter(lane)) / normalScale;
+                    if (MathF.Abs(width - GeneratedHighway.LaneWidth) > .01f)
+                        throw new Exception("Lane spacing changed across a bend or width transition.");
+                }
+                if (road.LaneCount < GeneratedHighway.MaxLanes &&
+                    road.WidthOfLane(GeneratedHighway.FirstLane + road.LaneCount) >= GeneratedHighway.MinimumMergeLaneWidth)
+                    throw new Exception("A full-width lane was left in the taper shoulder.");
                 var columns = Enumerable.Range(0, layout.Length).Where(x => navigation.IsWalkable(x, tileRow));
                 var left = columns.First();
                 var right = columns.Last();
-                if (MathF.Abs((left + right + 1) * .5f - road.Center) > .51f ||
-                    MathF.Abs((right - left) * .5f - road.HalfWidth) > .51f)
-                    throw new Exception("The compiled road boundaries disagree with the generated center or width.");
+                var opposing = map.OpposingRoadAt(tileRow + .5f);
+                var ramp = map.RampAt(tileRow + .5f) ?? road;
+                var opposingRamp = map.OpposingRampAt(tileRow + .5f) ?? opposing;
+                var expectedLeft = MathF.Min(MathF.Min(road.Center - road.HalfWidth, ramp.Center - ramp.HalfWidth),
+                    MathF.Min(opposing.Center - opposing.HalfWidth, opposingRamp.Center - opposingRamp.HalfWidth));
+                var expectedRight = MathF.Max(MathF.Max(road.Center + road.HalfWidth, ramp.Center + ramp.HalfWidth),
+                    MathF.Max(opposing.Center + opposing.HalfWidth, opposingRamp.Center + opposingRamp.HalfWidth));
+                if (MathF.Abs(left + .5f - expectedLeft + GeneratedHighway.WallClearance) > .51f ||
+                    MathF.Abs(right + .5f - expectedRight - GeneratedHighway.WallClearance) > .51f)
+                    throw new Exception("The compiled highway boundaries disagree with the generated carriageways.");
             }
+            if (MathF.Abs(entrance.NominalHalfWidth - exit.NominalHalfWidth) > .1f)
+                Check(MathF.Abs(entrance.LaneCenter(GeneratedHighway.FirstLane) -
+                        exit.LaneCenter(GeneratedHighway.FirstLane)) < .01f,
+                    "The continuing lane shifted sideways during a width transition.");
             if (start > 0)
             {
                 var before = map.RoadAt(start - .01f);
@@ -204,7 +240,7 @@ internal static class GeneratedHighwayChecks
             obstacleCount++;
             obstacleLanes.Add(obstacle.Lane);
             obstacleTypes.Add(obstacle.ObjectId);
-            for (var row = start + obstacle.Row; row <= start + obstacle.Row + 1; row++)
+            for (var row = start + obstacle.Row; row <= start + obstacle.Row; row++)
             {
                 var y = row + .5f;
                 var road = map.RoadAt(y);
@@ -212,10 +248,13 @@ internal static class GeneratedHighwayChecks
                 Check(blocked.Length > 0 && blocked.All(x => !navigation.IsWalkable(x, row) &&
                         !collider.CanOccupy(new(x + .5f, y), Vector2.UnitY)),
                     "A generated obstacle tile did not block a car.");
-                for (var lane = -1; lane <= 1; lane++)
+                Check(obstacle.Lane >= GeneratedHighway.FirstLane &&
+                        obstacle.Lane < GeneratedHighway.FirstLane + road.LaneCount,
+                    "An obstacle was placed in a lane that does not exist.");
+                for (var lane = GeneratedHighway.FirstLane; lane < GeneratedHighway.FirstLane + road.LaneCount; lane++)
                 {
                     if (lane == obstacle.Lane) continue;
-                    var laneX = road.Center + lane * road.HalfWidth * (2f / 3);
+                    var laneX = road.LaneCenter(lane);
                     Check(collider.CanOccupy(new(laneX, y), Vector2.UnitY),
                         "A generated obstacle blocked another lane's car-sized passage.");
                 }
