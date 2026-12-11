@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3030,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3002,
+  "textures": {
+    "north": "textures/highway/mountain-rock.svg",
+    "east": "textures/highway/mountain-rock.svg",
+    "south": "textures/highway/mountain-rock.svg",
+    "west": "textures/highway/mountain-rock.svg"
+  },
+  "impactMaterial": "hard"
+}

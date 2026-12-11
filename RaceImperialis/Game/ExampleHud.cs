@@ -12,7 +12,7 @@ public sealed class ExampleHud : IDisposable
     private readonly UiPanel _view, _hud, _mapViewport, _timing, _speed, _resultsMask, _results;
     private readonly UiImage[] _images;
     private readonly UiCanvas _minimap, _course;
-    private readonly UiText _laps, _total, _lap, _last, _gap, _speedValue, _pause, _countdown, _fps, _resultTotal;
+    private readonly UiText _laps, _total, _lap, _last, _gap, _speedValue, _countdown, _fps, _resultTotal;
     private readonly UiPanel _countdownPanel, _standingsBody, _lapBody;
     private readonly UiScrollView _resultScroll;
     private readonly UiButton _restart;
@@ -32,7 +32,17 @@ public sealed class ExampleHud : IDisposable
     internal ExampleHud(bool car, RaceMinimapDefinition? route, bool capitalHighway)
     {
         _car = car; _route = route;
-        Document.Theme = new() { Font = new(Size: 16) };
+        Document.Theme = new()
+        {
+            Font = new(Size: 16),
+            Foreground = "#f3efe4",
+            Button = "#141d29e6",
+            ButtonHover = "#223247f2",
+            ButtonPressed = "#2d2415f5",
+            Accent = "#d4a94e",
+            Border = "#8a6f3a",
+            Disabled = "#66717a"
+        };
         _view = Document.Root.Add(new UiPanel("view") { Style = UiStyle.Fill with { ZIndex = -10 } });
         var cockpit = capitalHighway ? "textures/highway/cockpit" : "textures/race";
         _images = car
@@ -67,10 +77,6 @@ public sealed class ExampleHud : IDisposable
             Style = new() { Anchor = new(0, 1), Pivot = new(0, 1), Position = new(12, -36), Layout = UiLayoutMode.Row, Alignment = UiAlignment.End, Gap = 8 } });
         _speedValue = _speed.Add(Text("speed-value", "0", new("monospace", 64, 700, true)));
         _speed.Add(Text("speed-unit", "km/h", font: new(Size: 16)));
-        _pause = Document.Root.Add(Text("pause", "Click the game to resume driving.", new(Size: 16)));
-        _pause.Role = "status";
-        _pause.Style = new() { Anchor = new(.5f), Pivot = new(.5f), Padding = new(16, 10), Background = "#111923e6", CornerRadius = 8, BorderWidth = 1, BorderColor = "#82919e", ZIndex = 20 };
-        _pause.Visible = false;
         _countdownPanel = Document.Root.Add(new UiPanel("countdown") { Visible = false,
             Style = UiStyle.Fill with { ZIndex = 30 } });
         _countdown = _countdownPanel.Add(Text("countdown-value", "", new(Size: 150, Weight: 800)));
@@ -109,12 +115,15 @@ public sealed class ExampleHud : IDisposable
         return row.Add(Text(id, "—", new("monospace", 22, 700, true)));
     }
 
-    public void Update(GameScene scene, ExampleRenderFrame frame, Vector2 viewport, int? fps, float milliseconds)
+    public void Update(GameScene scene, ExampleRenderFrame frame, Vector2 viewport, int? fps, float milliseconds, bool showGameplayHud = true)
     {
         var resized = viewport != _viewport;
         _viewport = viewport;
         var view = frame.FirstPerson;
-        _view.Visible = view.Kind != FirstPersonViewKind.None;
+        _view.Visible = showGameplayHud && view.Kind != FirstPersonViewKind.None;
+        _fps.Visible = showGameplayHud;
+        _hud.Visible = showGameplayHud && _route != null;
+        _speed.Visible = showGameplayHud && _car;
         if (_car)
         {
             _images[0].Style = UiStyle.Fill;
@@ -140,8 +149,7 @@ public sealed class ExampleHud : IDisposable
         if (resized) _speedValue.Font = _speedValue.Font! with { Size = Math.Clamp(viewport.Y / 12, 28, 72) };
         var phase = scene.PlayerRaceState;
         var finished = phase?.Phase == RacePhase.Finished;
-        _pause.Visible = _car && scene.Paused && !finished;
-        _countdownPanel.Visible = phase?.CountdownNumber != null || phase is { ShowGo: true, Phase: RacePhase.Racing };
+        _countdownPanel.Visible = showGameplayHud && (phase?.CountdownNumber != null || phase is { ShowGo: true, Phase: RacePhase.Racing });
         _countdown.Text = phase?.CountdownNumber?.ToString(CultureInfo.InvariantCulture) ?? "GO";
         if (resized) _countdown.Font = _countdown.Font! with { Size = Math.Clamp(viewport.Y / 4, 44, 180) };
         var fraction = phase is { Phase: RacePhase.Countdown } countdown ? (countdown.CountdownProgress * 5) % 1 : 0;
@@ -149,8 +157,12 @@ public sealed class ExampleHud : IDisposable
         var color = phase?.CountdownNumber == null ? "#79ff88" : "#ffffff";
         if (_countdown.Style.Opacity != opacity || _countdown.Style.Color != color)
             _countdown.Style = _countdown.Style with { Opacity = opacity, Color = color };
-        _resultsMask.Visible = finished;
-        if (finished && _phase != RacePhase.Finished) { Document.ModalRoot = _results; Document.Input.Focus(_restart); }
+        _resultsMask.Visible = showGameplayHud && finished;
+        if (showGameplayHud && finished && _phase != RacePhase.Finished && Document.ModalRoot == null)
+        {
+            Document.ModalRoot = _results;
+            Document.Input.Focus(_restart);
+        }
         _statusClock += milliseconds;
         if (_statusClock >= 100 || _phase != phase?.Phase || _race == null)
         {

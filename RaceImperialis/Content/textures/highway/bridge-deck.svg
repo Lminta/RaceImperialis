@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="parapet" x2="0" y2="1">
+      <stop stop-color="#968973"/>
+      <stop offset=".5" stop-color="#6e6454"/>
+      <stop offset="1" stop-color="#4e473c"/>
+    </linearGradient>
+    <linearGradient id="girder" x2="0" y2="1">
+      <stop stop-color="#5a5143"/>
+      <stop offset=".5" stop-color="#433c32"/>
+      <stop offset="1" stop-color="#2c2822"/>
+    </linearGradient>
+  </defs>
+  <!-- Upper stone parapet & balustrade -->
+  <path fill="url(#parapet)" d="M0 0h512v204H0z"/>
+  <path fill="#b2a389" d="M0 0h512v24H0z"/>
+  <path stroke="#34302a" stroke-width="5" d="M0 24h512M0 198h512"/>
+  <!-- Recessed balustrade arches -->
+  <path fill="#2d2d28" stroke="#a69477" stroke-width="6" d="M28 176V84q0-28 40-40 40 12 40 40v92zm124 0V84q0-28 40-40 40 12 40 40v92zm128 0V84q0-28 40-40 40 12 40 40v92zm124 0V84q0-28 40-40 40 12 40 40v92z"/>
+  <path fill="#7c6e59" d="M58 68h20v104H58zm124 0h20v104h-20zm128 0h20v104h-20zm124 0h20v104h-20z"/>
+  <!-- Heavy bronze-banded structural bridge deck girder -->
+  <path fill="url(#girder)" d="M0 204h512v256H0z"/>
+  <path fill="#8b6b42" d="M0 204h512v22H0zM0 326h512v18H0zM0 444h512v16H0z"/>
+  <path stroke="#c49d62" stroke-width="4" d="M0 210h512M0 334h512"/>
+  <!-- Riveted structural ribs and relieving spandrel panels -->
+  <path fill="#2c2924" stroke="#6f5a3e" stroke-width="6" d="M36 244h196v66H36zm244 0h196v66H280z"/>
+  <path fill="#b08850" d="M134 252l22 25-22 25-22-25zm244 0l22 25-22 25-22-25z"/>
+  <!-- Lower relieving arches & deep shadowed bridge soffit lip -->
+  <path fill="#252420" stroke="#85745b" stroke-width="6" d="M24 440v-52q0-30 104-38 104 8 104 38v52zm256 0v-52q0-30 104-38 104 8 104 38v52z"/>
+  <path fill="#1b1916" d="M0 460h512v52H0z"/>
+  <path stroke="#5d503f" stroke-width="4" d="M0 462h512"/>
+</svg>

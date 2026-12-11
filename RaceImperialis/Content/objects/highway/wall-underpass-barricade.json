@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3033,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3031,
+  "textures": {
+    "north": "textures/highway/barricade.svg",
+    "east": "textures/highway/barricade.svg",
+    "south": "textures/highway/barricade.svg",
+    "west": "textures/highway/barricade.svg"
+  },
+  "impactMaterial": "metal"
+}

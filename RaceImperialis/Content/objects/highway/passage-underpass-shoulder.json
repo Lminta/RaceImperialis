@@ -1,0 +1,10 @@
+{
+  "type": "passage",
+  "id": 3032,
+  "surface": "asphalt",
+  "raycastTransparent": true,
+  "collides": false,
+  "floorTexture": "textures/highway/asphalt.png",
+  "ceilingMode": "sky",
+  "ceilingTexture": "textures/highway/tunnel-ceiling.svg"
+}

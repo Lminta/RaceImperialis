@@ -4,6 +4,8 @@ A .NET 10 racing game using SDL3 and SDL GPU. The default drive is the Capital H
 
 Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout. Use `--pine-loop` to race two opponents on the original circuit.
 
+See the [game design document](GAME_DESIGN.md) for the setting, intended gameplay loop, and ideas under consideration.
+
 ## Run on Windows
 
 ```sh
@@ -14,9 +16,9 @@ dotnet run --project RaceImperialis/RaceImperialis.csproj
 
 The Windows build uses SDL3 and selects D3D12 or Vulkan. A compatible GPU and driver and the .NET 10 SDK are required. The default runtime target is `win-x64`.
 
-Click the game to start or resume. W accelerates; S brakes then reverses; A/D or arrows steer; Space brakes; V changes camera; mouse movement orbits the chase camera. Esc pauses and releases the mouse. R restarts; F1 opens graphics settings. Menus also support Tab and Enter.
+The game launches to the main menu (Start, Options, Exit). W accelerates; S brakes then reverses; A/D or arrows steer; Space brakes; V changes camera; mouse movement orbits the chase camera; R restarts. Esc opens the pause menu (Continue, Restart, Options, Exit) and releases the mouse; losing window focus also opens the pause menu. Menus also support Tab, arrow keys, and Enter.
 
-The graphics menu provides resolution presets, FPS cap, filtering, field of view, column rendering, render distance, and fog. Click a value to cycle choices. Apply saves a JSON file under the user's local application-data directory in `RaceImperialis/graphics.json`. Cancel preserves active settings. Defaults come from `Content/graphics-settings.json`.
+Options (available from both the main menu and the pause menu) contain Graphics and Music & Sound submenus. Graphics provides resolution presets, FPS cap, filtering, field of view, column rendering, render distance, and fog, saved to `RaceImperialis/graphics.json` under the user's local application-data directory (defaults from `Content/graphics-settings.json`). Music & Sound provides master, music, and sound effects volume sliders, saved to `RaceImperialis/audio.json` (defaults from `Content/audio-settings.json`). Cancel preserves active settings.
 
 Column modes 2 and 3 update alternating columns in a persistent world target. Compute rays and expensive world shading skip other columns; the HUD is composited every frame. Fast motion can show trails. The native implementation uses a full-size retained target; performance depends on the GPU and UI workload.
 

@@ -31,6 +31,7 @@ public sealed class GameScene : IScene
     private readonly List<SfxImpact> _audioImpacts = [];
     private Vector2[] _beforeOpponents = [];
     private double _raceClock;
+    private double _sceneClockSeconds;
     private RaceStatus? _cachedRaceState;
     private RaceStatus[] _cachedStatuses = [];
     private double _cachedClock = -1;
@@ -200,6 +201,8 @@ public sealed class GameScene : IScene
         ObjectDisposedException.ThrowIf(_disposed, this);
         var playerFinished = _race?.Status.Phase == RacePhase.Finished;
         if (Paused && !playerFinished || playerFinished && _rivals.All(r => r.Race.Status.Phase == RacePhase.Finished)) return;
+        if (float.IsFinite(deltaMilliseconds) && deltaMilliseconds > 0)
+            _sceneClockSeconds += Math.Clamp(deltaMilliseconds, 0, 250) / 1000.0;
         if (Map is GeneratedHighway highway)
         {
             var pose = Player.Transform;
@@ -342,6 +345,7 @@ public sealed class GameScene : IScene
                     SecondOpponent = SecondOpponent == null ? null : Character.CreateSprite(SecondOpponent, carView.Position) with { SwapRedGreen = true },
                     Traffic = Traffic != null && Character is HighwayCarAppearance appearance
                         ? Traffic.Vehicles.Select(vehicle => appearance.CreateTrafficSprite(vehicle.Car, carView.Position)).ToArray() : [],
+                    DynamicLights = BuildDynamicLights(car, carView.Position, map),
                     FirstPerson = camera.ThirdPerson ? default : new(FirstPersonViewKind.Cockpit,
                         WheelRotation: -Math.Clamp(car.Controller.SteeringAngle / (car.Settings.MaxSteeringDegrees * MathF.PI / 180), -1, 1)
                             * car.Settings.SteeringWheelDegrees * MathF.PI / 180)
@@ -359,6 +363,141 @@ public sealed class GameScene : IScene
             FirstPerson = camera.ThirdPerson ? default : new(FirstPersonViewKind.Hands,
                 new(animation.HandSwing, animation.HandBob, animation.HandStrafe, animation.HandReach), human.InAir, human.Crouching)
         };
+    }
+
+    private Light[] BuildDynamicLights(CarObject playerCar, Vector2 observer, RenderMap map)
+    {
+        var lights = new List<Light>(24);
+
+        // Player car twin headlights (spotlights with real 2D DDA shadows) and brake/tail glow (point).
+        var forward = playerCar.Transform.Rotation;
+        if (forward.LengthSquared() > 1e-6f)
+        {
+            forward = Vector2.Normalize(forward);
+            var right = new Vector2(forward.Y, -forward.X);
+            var pos = playerCar.Transform.Position;
+            var front = pos + forward * (playerCar.Settings.Length * 0.48f);
+            var lateral = right * (playerCar.Settings.Width * 0.30f);
+            var beamDir = new Vector3(forward.X, forward.Y, -0.07f);
+            var headlightColor = new Vector3(1.0f, 0.96f, 0.84f);
+            lights.Add(Light.Spot(new(front - lateral, 0.28f), beamDir, headlightColor, 2.55f, 28f, 15f, 36f, castShadows: true, falloffRadius: 3.4f));
+            lights.Add(Light.Spot(new(front + lateral, 0.28f), beamDir, headlightColor, 2.55f, 28f, 15f, 36f, castShadows: true, falloffRadius: 3.4f));
+
+            var rear = pos - forward * (playerCar.Settings.Length * 0.52f);
+            var braking = Math.Clamp(playerCar.Controller.Braking, 0f, 1f);
+            lights.Add(Light.Spot(
+                new(rear, 0.26f),
+                new(-forward.X, -forward.Y, -0.25f),
+                new(1.0f, 0.12f, 0.06f),
+                float.Lerp(0.85f, 2.1f, braking),
+                float.Lerp(4.2f, 7.0f, braking),
+                38f,
+                74f,
+                castShadows: false,
+                falloffRadius: 0.95f));
+        }
+
+        // Nearby traffic car headlights and taillights.
+        if (Traffic != null)
+        {
+            var nearby = Traffic.Vehicles
+                .Select(v => (Vehicle: v, DistSq: Vector2.DistanceSquared(v.Car.Transform.Position, observer)))
+                .Where(item => item.DistSq <= 55f * 55f)
+                .OrderBy(item => item.DistSq)
+                .Take(8);
+            foreach (var (vehicle, distSq) in nearby)
+            {
+                var vCar = vehicle.Car;
+                var vForward = vCar.Transform.Rotation;
+                if (vForward.LengthSquared() <= 1e-6f) continue;
+                vForward = Vector2.Normalize(vForward);
+                var vPos = vCar.Transform.Position;
+                var vFront = vPos + vForward * (vCar.Settings.Length * 0.48f);
+                lights.Add(Light.Spot(
+                    new(vFront, 0.28f),
+                    new(vForward.X, vForward.Y, -0.08f),
+                    new(1.0f, 0.94f, 0.80f),
+                    2.05f,
+                    20f,
+                    15f,
+                    34f,
+                    castShadows: false,
+                    falloffRadius: 2.4f));
+                if (distSq <= 22f * 22f)
+                {
+                    var vRear = vPos - vForward * (vCar.Settings.Length * 0.52f);
+                    var vBrake = Math.Clamp(vCar.Controller.Braking, 0f, 1f);
+                    lights.Add(Light.Spot(
+                        new(vRear, 0.26f),
+                        new(-vForward.X, -vForward.Y, -0.25f),
+                        new(1.0f, 0.14f, 0.08f),
+                        float.Lerp(0.65f, 1.6f, vBrake),
+                        float.Lerp(3.5f, 5.5f, vBrake),
+                        38f,
+                        72f,
+                        castShadows: false,
+                        falloffRadius: 0.85f));
+                }
+            }
+        }
+
+        // Rival headlights on circuit races.
+        foreach (var rival in _rivals)
+        {
+            var rForward = rival.Car.Transform.Rotation;
+            if (rForward.LengthSquared() <= 1e-6f) continue;
+            rForward = Vector2.Normalize(rForward);
+            var rFront = rival.Car.Transform.Position + rForward * (rival.Car.Settings.Length * 0.48f);
+            lights.Add(Light.Spot(
+                new(rFront, 0.28f),
+                new(rForward.X, rForward.Y, -0.09f),
+                new(1.0f, 0.95f, 0.84f),
+                1.65f,
+                14f,
+                14f,
+                32f,
+                castShadows: false,
+                falloffRadius: 1.6f));
+        }
+
+        // Flashing hazard beacons atop highway barricades.
+        if (Map is GeneratedHighway highway)
+        {
+            foreach (var (section, beaconPos) in highway.BarricadeBeacons)
+            {
+                if (Vector2.DistanceSquared(new(beaconPos.X, beaconPos.Y), observer) > 60f * 60f) continue;
+                var phase = (_sceneClockSeconds * 2.1 + section * 0.37) % 1.0;
+                if (phase < 0) phase += 1.0;
+                var pulse = phase < 0.20 ? 1.0f : phase < 0.34 ? 0.15f : phase < 0.50 ? 0.85f : 0.12f;
+                lights.Add(Light.Point(
+                    beaconPos,
+                    new(1.0f, 0.34f, 0.05f),
+                    2.4f * pulse,
+                    11f,
+                    castShadows: true,
+                    falloffRadius: 1.2f));
+            }
+        }
+
+        // Pine Loop start-gate signal light (red during countdown, green on GO).
+        if (_race != null)
+        {
+            var isGreen = _race.Status.Phase is RacePhase.Racing or RacePhase.Finished;
+            var signalColor = isGreen ? new Vector3(0.20f, 1.0f, 0.32f) : new Vector3(1.0f, 0.18f, 0.10f);
+            foreach (var startSprite in map.Sprites)
+            {
+                if (startSprite.Tag != "race-start-light") continue;
+                lights.Add(Light.Point(
+                    new(startSprite.Position, 0.5f + startSprite.Elevation),
+                    signalColor,
+                    1.6f,
+                    8.5f,
+                    castShadows: false,
+                    falloffRadius: 1.1f));
+            }
+        }
+
+        return lights.ToArray();
     }
 
     RenderFrame IScene.CaptureFrame() => CaptureFrame();

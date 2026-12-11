@@ -24,6 +24,8 @@ public readonly record struct ExampleRenderFrame(
     public Sprite? Opponent { get; init; }
     public Sprite? SecondOpponent { get; init; }
     public IReadOnlyList<Sprite> Traffic { get; init; } = [];
+    public IReadOnlyList<Light> DynamicLights { get; init; } = [];
+    public SceneLighting? Lighting { get; init; }
     public FirstPersonView FirstPerson { get; init; }
     public float AspectRatio { get; init; } = 16f / 9;
 
@@ -37,6 +39,8 @@ public readonly record struct ExampleRenderFrame(
         return new(frame.Position, frame.Direction, frame.Plane, frame.Map, frame.Pitch, frame.Elevation)
         {
             DynamicSprites = sprites,
+            DynamicLights = frame.DynamicLights,
+            Lighting = frame.Lighting,
             ShowMinimap = frame.Map.GetRaceMinimap() == null,
             CullSpritesOutsideView = frame.Map.GetRaceMinimap() != null
         };

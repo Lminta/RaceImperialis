@@ -6,6 +6,23 @@
       "music/kulakovka-gym-phonk-620567.mp3"
     ]
   },
+  "lighting": {
+    "ambient": {
+      "color": { "r": 0.72, "g": 0.80, "b": 0.90 },
+      "intensity": 0.50,
+      "indoorColor": { "r": 0.45, "g": 0.42, "b": 0.38 },
+      "indoorIntensity": 0.25
+    },
+    "directional": {
+      "direction": { "x": -0.50, "y": 0.32, "z": -0.80 },
+      "color": { "r": 1.0, "g": 0.96, "b": 0.88 },
+      "intensity": 0.90,
+      "castShadows": true,
+      "skyVisibleOnly": true
+    },
+    "specularIntensity": 0.24,
+    "specularPower": 28
+  },
   "objects": {
     "500": "../objects/raceway/passage-asphalt.json",
     "501": "../objects/raceway/passage-grass.json",

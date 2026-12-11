@@ -39,12 +39,20 @@ public sealed class GeneratedHighway : IMap
     private const int Barricade = 3014, RoadCrate = 3015, TunnelBarricade = 3016, TunnelRoadCrate = 3017;
     private const int Bastion = 3020, Spire = 3021, BastionSprite = 3022, SpireSprite = 3023;
     private const int MedianBarrier = 3024, MedianSide = 3025, MedianEnd = 3026;
+    private const int PortalLintelWall = 3027, BuildingFacadeWall = 3028, BridgeDeckWall = 3029, MountainRockWall = 3030;
+    private const int UnderpassRoad = 3031, UnderpassShoulder = 3032;
+    private const int UnderpassBarricade = 3033, UnderpassRoadCrate = 3034;
+
+    private const float BuildingSoffitZ = 1.38f;
+    private const float BridgeSoffitZ = 1.70f;
 
     // At the group seams the two directions share a painted center line. Between seams,
     // the median widens to a barrier, a divided stretch, or the space for both interchange ramps.
     private static readonly float[] MedianWidths = [0, 4, 4, 4, 9, 9, 0, 0, 4, 26, 26, 26, 0];
 
     private enum District { Boulevard, Tunnel, Industrial }
+
+    internal enum TunnelStyle { Building, Bridge, Mountain }
 
     internal readonly record struct RoadCrossSection(float Center, float NominalHalfWidth, float WidthScale)
     {
@@ -122,21 +130,48 @@ public sealed class GeneratedHighway : IMap
         }
     }
 
+    public static SceneLighting HighwayLighting { get; } = new(
+        new AmbientLight(
+            Color: new(0.72f, 0.79f, 0.90f),
+            Intensity: 0.50f,
+            IndoorColor: new(0.50f, 0.45f, 0.39f),
+            IndoorIntensity: 0.30f),
+        new DirectionalLight(
+            Direction: Vector3.Normalize(new(-0.52f, 0.30f, -0.80f)),
+            Color: new(1.0f, 0.95f, 0.85f),
+            Intensity: 0.92f,
+            CastShadows: true,
+            SkyVisibleOnly: true))
+    {
+        SpecularIntensity = 0.28f,
+        SpecularPower = 28f
+    };
+
     private readonly HighwayRoute _route;
     private readonly TileMap _map;
     private readonly TextureCatalog _textures;
+    private readonly uint _portalLintelMaterial;
+    private readonly uint _buildingFacadeMaterial;
+    private readonly uint _bridgeDeckMaterial;
+    private readonly uint _mountainRockMaterial;
+    private readonly List<(long Section, Vector3 Position)> _barricadeBeacons = [];
 
     private GeneratedHighway(int seed, HighwayRoute route, TileMap map)
     {
         Seed = seed;
         _route = route;
         _map = map;
-        _textures = map.RendererMap.Textures;
+        _textures = map.FullTextures;
+        _portalLintelMaterial = map.GetMaterialIndex(PortalLintelWall);
+        _buildingFacadeMaterial = map.GetMaterialIndex(BuildingFacadeWall);
+        _bridgeDeckMaterial = map.GetMaterialIndex(BridgeDeckWall);
+        _mountainRockMaterial = map.GetMaterialIndex(MountainRockWall);
         RendererMap = PrepareRenderMap(InitialSection);
     }
 
     public int Seed { get; }
     public long FirstSection { get; private set; } = InitialSection;
+    internal IReadOnlyList<(long Section, Vector3 Position)> BarricadeBeacons => _barricadeBeacons;
     public ActorStartDefinition Spawn { get; } = new()
     {
         Controller = "car", X = WindowWidth / 2f, Y = -InitialSection * SectionLength + StartOffset,
@@ -187,6 +222,12 @@ public sealed class GeneratedHighway : IMap
 
     internal (int Lane, int Row, int ObjectId)? ObstacleAt(long section) => GetObstacle(_route.SeedAt(section), section);
 
+    internal TunnelStyle? TunnelStyleAt(long section)
+    {
+        var seed = _route.SeedAt(section);
+        return GetDistrict(seed, section) == District.Tunnel ? GetTunnelStyle(seed, section) : null;
+    }
+
     internal static async Task<GeneratedHighway> LoadAsync(IAssetSource assets, RendererSettings settings, int seed,
         CancellationToken cancellationToken)
     {
@@ -218,7 +259,15 @@ public sealed class GeneratedHighway : IMap
                 [SpireSprite] = objectDirectory + "sprite-capital-spire.json",
                 [MedianBarrier] = objectDirectory + "group-median-barrier.json",
                 [MedianSide] = objectDirectory + "sprite-median-side.json",
-                [MedianEnd] = objectDirectory + "sprite-median-end.json"
+                [MedianEnd] = objectDirectory + "sprite-median-end.json",
+                [PortalLintelWall] = objectDirectory + "wall-portal-lintel.json",
+                [BuildingFacadeWall] = objectDirectory + "wall-building-facade.json",
+                [BridgeDeckWall] = objectDirectory + "wall-bridge-deck.json",
+                [MountainRockWall] = objectDirectory + "wall-mountain-rock.json",
+                [UnderpassRoad] = objectDirectory + "passage-underpass.json",
+                [UnderpassShoulder] = objectDirectory + "passage-underpass-shoulder.json",
+                [UnderpassBarricade] = objectDirectory + "wall-underpass-barricade.json",
+                [UnderpassRoadCrate] = objectDirectory + "wall-underpass-road-crate.json"
             },
             WorldMap = BuildWindow(route, InitialSection),
             Sky = new() { Texture = "textures/skyboxes/capital-city.jpg" },
@@ -269,16 +318,271 @@ public sealed class GeneratedHighway : IMap
             if (GetOpposingRampSection(seed, section)?.Sample(fraction) is { } otherRamp)
                 opposingRamps[y] = new(otherRamp.Center, otherRamp.NominalHalfWidth);
         }
+        var lights = BuildWindowLights(firstSection);
+        var upperCells = BuildUpperCells(firstSection);
         return _map.RendererMap with
         {
             Textures = _textures,
+            UpperCells = Array.AsReadOnly(upperCells),
             FogColor = new(.28f, .36f, .42f),
+            Lighting = HighwayLighting,
+            Lights = Array.AsReadOnly(lights),
             RoadMarkings = Array.AsReadOnly(samples),
             RampMarkings = Array.AsReadOnly(ramps),
             OpposingRoadMarkings = Array.AsReadOnly(opposing),
             OpposingRampMarkings = Array.AsReadOnly(opposingRamps),
             RoadLaneWidth = LaneWidth
         };
+    }
+
+    private UpperCell[] BuildUpperCells(long firstSection)
+    {
+        var upper = new UpperCell[WindowWidth * WindowLength];
+        var cells = _map.WorldMap;
+        for (var offset = 0; offset < WindowLength; offset += SectionLength)
+        {
+            var section = firstSection + offset / SectionLength;
+            var seed = _route.SeedAt(section);
+            var district = GetDistrict(seed, section);
+            if (district != District.Tunnel) continue;
+
+            var style = GetTunnelStyle(seed, section);
+            var roadSection = GetRoadSection(seed, section);
+            var opposingSection = GetOpposingSection(seed, section);
+            for (var row = 0; row < SectionLength; row++)
+            {
+                var y = offset + row;
+                if (y <= 0 || y >= WindowLength - 1) continue;
+                if (!IsCoveredRow(district, style, row)) continue;
+
+                var fraction = (row + .5f) / SectionLength;
+                var road = roadSection.Sample(fraction);
+                var opposing = opposingSection.Sample(fraction);
+                var (_, right) = RoadTiles(road);
+                var (opposingLeft, _) = RoadTiles(opposing);
+                var outerRight = road.Center + road.HalfWidth;
+                var outerLeft = opposing.Center - opposing.HalfWidth;
+                right = Math.Max(EdgeTile(outerRight + OuterShoulder), (int)MathF.Ceiling(outerRight + PillarClearance));
+                opposingLeft = Math.Min(EdgeTile(outerLeft - OuterShoulder),
+                    (int)MathF.Floor(outerLeft - PillarClearance) - 1);
+
+                var distFromEnd = Math.Min(row, SectionLength - 1 - row);
+                var midX = (opposingLeft + right) * 0.5f;
+                var rowBase = y * WindowWidth;
+                for (var x = 1; x < WindowWidth - 1; x++)
+                {
+                    var outsideDist = x < opposingLeft ? opposingLeft - x : x > right ? x - right : 0;
+                    var isSupportWall = cells[x][y] is TunnelWall or PortalWall or StoneWall or IndustrialWall;
+                    var idx = rowBase + x;
+                    switch (style)
+                    {
+                        case TunnelStyle.Building:
+                        {
+                            if (outsideDist > 16) break;
+                            if (outsideDist == 0)
+                            {
+                                var bottomZ = isSupportWall ? 1f : BuildingSoffitZ;
+                                if (distFromEnd == 0)
+                                    upper[idx] = new(bottomZ, 2.68f, _portalLintelMaterial, 0f);
+                                else if (distFromEnd <= 4)
+                                    upper[idx] = new(bottomZ, 5.2f, _buildingFacadeMaterial, 1.65f);
+                                else if (distFromEnd <= 11)
+                                    upper[idx] = new(bottomZ, 7.2f, _buildingFacadeMaterial, 1.65f);
+                                else
+                                {
+                                    var domePeak = distFromEnd >= 16 && MathF.Abs(x - midX) <= 6.5f ? 12.2f : 9.8f;
+                                    upper[idx] = new(bottomZ, domePeak, _buildingFacadeMaterial, 1.65f);
+                                }
+                            }
+                            else if (distFromEnd == 0 && outsideDist <= 2)
+                            {
+                                upper[idx] = new(1f, 3.65f, _portalLintelMaterial, 0f);
+                            }
+                            else if (distFromEnd <= 4 && outsideDist <= 5)
+                            {
+                                upper[idx] = new(1f, 7.4f, _buildingFacadeMaterial, 1.65f);
+                            }
+                            else if (outsideDist <= 6)
+                            {
+                                upper[idx] = new(1f, 6.4f, _buildingFacadeMaterial, 1.65f);
+                            }
+                            else
+                            {
+                                var wingTop = distFromEnd <= 4 ? 3.9f : 4.8f;
+                                upper[idx] = new(1f, wingTop, _buildingFacadeMaterial, 1.65f);
+                            }
+                            break;
+                        }
+                        case TunnelStyle.Bridge:
+                        {
+                            if (outsideDist == 0)
+                            {
+                                upper[idx] = isSupportWall
+                                    ? new(1f, 3.40f, _portalLintelMaterial, 0f)
+                                    : new(BridgeSoffitZ, 3.05f, _bridgeDeckMaterial, 0f);
+                            }
+                            else if (outsideDist <= 3)
+                            {
+                                upper[idx] = new(1f, 3.85f, _portalLintelMaterial, 0f);
+                            }
+                            else
+                            {
+                                var isViaductPier = (outsideDist - 4) % 8 is 6 or 7;
+                                upper[idx] = isViaductPier
+                                    ? new(1f, 3.70f, _portalLintelMaterial, 0f)
+                                    : new(BridgeSoffitZ, 3.05f, _bridgeDeckMaterial, 0f);
+                            }
+                            break;
+                        }
+                        case TunnelStyle.Mountain:
+                        {
+                            if (distFromEnd == 0)
+                            {
+                                if (outsideDist == 0)
+                                    upper[idx] = new(1f, 2.28f, _portalLintelMaterial, 0f);
+                                else if (outsideDist <= 2)
+                                    upper[idx] = new(1f, 2.90f, _portalLintelMaterial, 0f);
+                                else
+                                    upper[idx] = new(1f, MountainHeight(seed, section, row, x, outsideDist, isPortalEdge: true),
+                                        _mountainRockMaterial, 3.6f);
+                            }
+                            else
+                            {
+                                upper[idx] = new(1f, MountainHeight(seed, section, row, x, outsideDist, isPortalEdge: false),
+                                    _mountainRockMaterial, 3.6f);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return upper;
+    }
+
+    private static float MountainHeight(int seed, long section, int row, int x, int outsideDist, bool isPortalEdge)
+    {
+        var alongT = MathF.Sin((row + 0.5f) / SectionLength * MathF.PI);
+        var saddle = MathF.Pow(MathF.Min(outsideDist, 28) / 28f, 1.15f) * (isPortalEdge ? 2.8f : 4.2f);
+        var ridgeBase = isPortalEdge
+            ? 2.8f + saddle
+            : 3.1f + 6.8f * MathF.Pow(alongT, 0.78f) + saddle * (0.55f + 0.45f * alongT);
+        // Smooth, sweeping multi-harmonic geological ridges instead of high-frequency voxel noise.
+        var phase = (Mix(seed, section ^ 0x4f1bbcdcL) & 0xFF) / 255f * MathF.Tau;
+        var wave1 = MathF.Sin(x * 0.14f + row * 0.11f + phase) * 1.15f;
+        var wave2 = MathF.Cos(x * 0.27f - row * 0.19f + phase * 1.7f) * 0.65f;
+        var shoulder = (Mix(seed, (section << 16) ^ ((long)(row / 7) << 8) ^ (uint)(x / 7)) & 0xFF) / 255f - 0.5f;
+        var relief = (wave1 + wave2 + shoulder * 1.1f) * (isPortalEdge ? 0.55f : 1.0f);
+        var terraced = MathF.Round((ridgeBase + relief) / 0.65f) * 0.65f;
+        return Math.Clamp(terraced, isPortalEdge ? 2.6f : 2.9f, 13.6f);
+    }
+
+    private Light[] BuildWindowLights(long firstSection)
+    {
+        var lights = new List<Light>();
+        _barricadeBeacons.Clear();
+        var cells = _map.WorldMap;
+        for (var offset = 0; offset < WindowLength; offset += SectionLength)
+        {
+            var section = firstSection + offset / SectionLength;
+            var seed = _route.SeedAt(section);
+            var district = GetDistrict(seed, section);
+            var tunnelStyle = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
+            var roadSection = GetRoadSection(seed, section);
+            var opposingSection = GetOpposingSection(seed, section);
+            for (var row = 0; row < SectionLength; row++)
+            {
+                var y = offset + row;
+                if (y <= 0 || y >= WindowLength - 1) continue;
+                var fraction = (row + 0.5f) / SectionLength;
+                var road = roadSection.Sample(fraction);
+                var opposing = opposingSection.Sample(fraction);
+                var midpointX = (road.Center + opposing.Center) * 0.5f;
+
+                for (var x = 1; x < WindowWidth - 1; x++)
+                {
+                    var id = cells[x][y];
+                    if (id == Lantern)
+                    {
+                        var inwardX = x + 0.5f > midpointX ? -0.32f : 0.32f;
+                        lights.Add(Light.Spot(
+                            position: new(x + 0.5f, y + 0.5f, 2.35f),
+                            direction: new(inwardX, 0f, -1f),
+                            color: new(1.0f, 0.78f, 0.42f),
+                            intensity: 1.25f,
+                            range: 11f,
+                            innerConeDegrees: 28f,
+                            outerConeDegrees: 58f,
+                            castShadows: false,
+                            falloffRadius: 1.8f));
+                    }
+                    else if (id is Barricade or TunnelBarricade or UnderpassBarricade)
+                    {
+                        _barricadeBeacons.Add((section, new(x + 0.5f, y + 0.5f, 1.06f)));
+                    }
+                }
+
+                if (district == District.Tunnel && IsCoveredRow(district, tunnelStyle, row))
+                {
+                    var ceilingZ = tunnelStyle switch
+                    {
+                        TunnelStyle.Bridge => BridgeSoffitZ,
+                        TunnelStyle.Building => BuildingSoffitZ,
+                        _ => 1f
+                    };
+                    var sconceRow = tunnelStyle == TunnelStyle.Bridge
+                        ? row is 8 or 13 or 32 or 37
+                        : row % 6 == 3;
+                    if (sconceRow)
+                    {
+                        var sconceZ = tunnelStyle == TunnelStyle.Mountain ? 0.58f : 0.68f;
+                        var sconceColor = new Vector3(1.0f, 0.68f, 0.30f);
+                        for (var x = 1; x < WindowWidth - 1; x++)
+                        {
+                            var open = cells[x][y] is TunnelRoad or TunnelShoulder or UnderpassRoad or UnderpassShoulder;
+                            if (!open) continue;
+                            if (cells[x + 1][y] is TunnelWall or PortalWall)
+                                lights.Add(Light.Point(new(x + 0.72f, y + 0.5f, sconceZ), sconceColor, 1.35f, 8.5f, castShadows: false, falloffRadius: 1.25f));
+                            if (cells[x - 1][y] is TunnelWall or PortalWall)
+                                lights.Add(Light.Point(new(x + 0.28f, y + 0.5f, sconceZ), sconceColor, 1.35f, 8.5f, castShadows: false, falloffRadius: 1.25f));
+                        }
+                    }
+
+                    var stripRow = tunnelStyle == TunnelStyle.Bridge
+                        ? row is 10 or 34
+                        : row % 12 == 6;
+                    if (stripRow)
+                    {
+                        var stripColor = new Vector3(1.0f, 0.88f, 0.68f);
+                        var stripLength = tunnelStyle == TunnelStyle.Bridge ? 2.2f : 1.0f;
+                        var stripZ = ceilingZ - 0.08f;
+                        lights.Add(Light.Area(
+                            position: new(road.Center, y + 0.5f, stripZ),
+                            normal: new(0f, 0f, -1f),
+                            size: new(MathF.Max(2.2f, road.HalfWidth * 1.4f), stripLength),
+                            color: stripColor,
+                            intensity: 1.05f,
+                            range: 12f,
+                            right: Vector3.UnitX,
+                            twoSided: true,
+                            castShadows: false,
+                            falloffRadius: 2.2f));
+                        lights.Add(Light.Area(
+                            position: new(opposing.Center, y + 0.5f, stripZ),
+                            normal: new(0f, 0f, -1f),
+                            size: new(MathF.Max(1.8f, opposing.HalfWidth * 1.4f), stripLength),
+                            color: stripColor,
+                            intensity: 0.95f,
+                            range: 11f,
+                            right: Vector3.UnitX,
+                            twoSided: true,
+                            castShadows: false,
+                            falloffRadius: 2.2f));
+                    }
+                }
+            }
+        }
+        return lights.ToArray();
     }
 
     private static int[][] BuildWindow(HighwayRoute route, long firstSection)
@@ -291,6 +595,7 @@ public sealed class GeneratedHighway : IMap
             var section = firstSection + offset / SectionLength;
             var seed = route.SeedAt(section);
             var district = GetDistrict(seed, section);
+            var tunnelStyle = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
             var roadSection = GetRoadSection(seed, section);
             var rampSection = GetRampSection(seed, section);
             var opposingSection = GetOpposingSection(seed, section);
@@ -328,15 +633,15 @@ public sealed class GeneratedHighway : IMap
                 var opposingEdge = opposing.Center + opposing.HalfWidth;
                 var medianWidth = mainEdge - opposingEdge;
                 var medianTile = (int)MathF.Floor((mainEdge + opposingEdge) / 2);
+                var covered = IsCoveredRow(district, tunnelStyle, row);
+                var elevated = covered && tunnelStyle != TunnelStyle.Mountain;
+                var roadId = covered ? (elevated ? UnderpassRoad : TunnelRoad) : Road;
+                var shoulderId = covered ? (elevated ? UnderpassShoulder : TunnelShoulder) : Shoulder;
                 var pillar = district == District.Boulevard && row is 10 or 34 ? Obelisk
                     : row % 12 == 3 + lanternOffset ? Lantern : 0;
-                var portal = district == District.Tunnel && (row == 0 || row == SectionLength - 1);
-                var wall = district switch
-                {
-                    District.Industrial => IndustrialWall,
-                    District.Tunnel => portal ? PortalWall : TunnelWall,
-                    _ => StoneWall
-                };
+                var portal = IsPortalRow(district, tunnelStyle, row);
+                var wall = covered ? (portal ? PortalWall : TunnelWall)
+                    : district == District.Industrial ? IndustrialWall : StoneWall;
                 for (var x = 0; x < WindowWidth; x++)
                 {
                     var highwayEdge = x == left || x == right;
@@ -346,15 +651,15 @@ public sealed class GeneratedHighway : IMap
                     var onOpposingRamp = x >= opposingRampLeft && x <= opposingRampRight;
                     if (!end && medianWidth <= PaintedMedianLimit && x > opposingRight && x < left)
                     {
-                        cells[x][y] = district == District.Tunnel ? TunnelRoad : Road;
+                        cells[x][y] = roadId;
                         continue;
                     }
                     if (!end && !onRamp && !onOpposingRamp && x == medianTile && medianWidth is > PaintedMedianLimit and < 6)
                     {
-                        cells[x][y] = district == District.Tunnel ? wall : MedianBarrier;
+                        cells[x][y] = covered ? wall : MedianBarrier;
                         continue;
                     }
-                    if (!end && ramp == null && district != District.Tunnel && pillar != 0 &&
+                    if (!end && ramp == null && !covered && pillar != 0 &&
                         (x == right || x == opposingLeft))
                     {
                         cells[x][y] = pillar;
@@ -364,8 +669,7 @@ public sealed class GeneratedHighway : IMap
                     {
                         var outsideEdge = x == opposingLeft || onOpposing && x + .5f <= outerLeft || x == opposingRight && !onHighway ||
                             !onHighway && (x == rampLeft || x == rampRight || x == opposingRampLeft || x == opposingRampRight);
-                        cells[x][y] = district == District.Tunnel
-                            ? (outsideEdge ? TunnelShoulder : TunnelRoad) : (outsideEdge ? Shoulder : Road);
+                        cells[x][y] = outsideEdge ? shoulderId : roadId;
                         continue;
                     }
                     if (!end && ramp == null && row == landmarkRow && x == landmarkX && district != District.Tunnel)
@@ -376,18 +680,17 @@ public sealed class GeneratedHighway : IMap
                     if (end || x < left || x > right)
                     {
                         var median = x > opposingRight && x < left && left - opposingRight <= 6;
-                        cells[x][y] = !end && median && district != District.Tunnel ? MedianBarrier : wall;
+                        cells[x][y] = !end && median && !covered ? MedianBarrier : wall;
                         continue;
                     }
 
                     var shoulder = highwayEdge || x + .5f >= outerRight;
                     cells[x][y] = shoulder switch
                     {
-                        true when district == District.Tunnel => TunnelShoulder,
-                        true => Shoulder,
+                        true => shoulderId,
                         _ when obstacle is { } block && row == block.Row &&
                             x == (int)MathF.Floor(road.LaneCenter(block.Lane)) => block.ObjectId,
-                        _ => district == District.Tunnel ? TunnelRoad : Road
+                        _ => roadId
                     };
                 }
             }
@@ -487,8 +790,15 @@ public sealed class GeneratedHighway : IMap
         var slot = SlotAt(section);
         if (slot is not (1 or 3 or 6) || slot == 1 && section != 2 && (choice & 4) == 0) return null;
         var crate = section == 2 || (choice & 8) != 0;
-        var tunnel = GetDistrict(seed, section) == District.Tunnel;
-        var objectId = tunnel ? (crate ? TunnelRoadCrate : TunnelBarricade) : (crate ? RoadCrate : Barricade);
+        var obstacleRow = 22 + (int)((choice >> 8) % 5);
+        var district = GetDistrict(seed, section);
+        var style = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
+        var covered = IsCoveredRow(district, style, obstacleRow);
+        var objectId = covered
+            ? (style == TunnelStyle.Mountain
+                ? (crate ? TunnelRoadCrate : TunnelBarricade)
+                : (crate ? UnderpassRoadCrate : UnderpassBarricade))
+            : (crate ? RoadCrate : Barricade);
         var road = GetRoadSection(seed, section).Sample(.5f);
         var firstLane = (int)(choice % (uint)road.LaneCount);
         for (var index = 0; index < road.LaneCount; index++)
@@ -501,7 +811,7 @@ public sealed class GeneratedHighway : IMap
             if (laneIndex > 0 && cell - road.LaneCenter(lane - 1) < carClearance ||
                 laneIndex + 1 < road.LaneCount && road.LaneCenter(lane + 1) - (cell + 1) < carClearance)
                 continue;
-            return (lane, 22 + (int)((choice >> 8) % 5), objectId);
+            return (lane, obstacleRow, objectId);
         }
         return null;
     }
@@ -513,6 +823,25 @@ public sealed class GeneratedHighway : IMap
         var tunnelSlot = (Mix(seed, section / 3) & 1) == 0 ? 1 : 2;
         return slot == tunnelSlot ? District.Tunnel : District.Industrial;
     }
+
+    private static TunnelStyle GetTunnelStyle(int seed, long section)
+    {
+        // Each 12-section cycle contains 3 tunnel sections (3-section groups 0, 1, 2 mod 4).
+        // Permute the 3 archetypes per seed and cycle so every drive showcases buildings, bridges, and mountains.
+        var group = section / 3;
+        var cycle = group / 4;
+        var indexInCycle = (int)(((group % 4) + 4) % 4);
+        var start = (int)(Mix(seed, cycle ^ 0x517cc1b7L) % 3);
+        return (TunnelStyle)((start + indexInCycle) % 3);
+    }
+
+    private static bool IsCoveredRow(District district, TunnelStyle style, int row) =>
+        district == District.Tunnel && (style != TunnelStyle.Bridge || row is (>= 6 and <= 15) or (>= 30 and <= 39));
+
+    private static bool IsPortalRow(District district, TunnelStyle style, int row) =>
+        district == District.Tunnel && (style == TunnelStyle.Bridge
+            ? row is 6 or 15 or 30 or 39
+            : row == 0 || row == SectionLength - 1);
 
     // Use integer mixing so the same seed and section work across processes and runtimes.
     private static ulong Mix(int seed, long section)

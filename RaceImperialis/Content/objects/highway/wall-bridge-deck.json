@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3029,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3002,
+  "textures": {
+    "north": "textures/highway/bridge-deck.svg",
+    "east": "textures/highway/bridge-deck.svg",
+    "south": "textures/highway/bridge-deck.svg",
+    "west": "textures/highway/bridge-deck.svg"
+  },
+  "impactMaterial": "hard"
+}

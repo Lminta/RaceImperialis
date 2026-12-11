@@ -76,12 +76,30 @@ internal static class GeneratedHighwayChecks
             "A generated highway did not start as a solo drive at zero distance.");
 
         var laneCounts = new HashSet<int>();
+        var tunnelStyles = new HashSet<GeneratedHighway.TunnelStyle>();
         var centerObstaclePassed = false;
         var previousMarkings = map.RendererMap.RoadMarkings;
         var previousOpposing = map.RendererMap.OpposingRoadMarkings;
+        var previousUpper = map.RendererMap.UpperCells;
         InspectRoadMarkings(map.RendererMap);
+        Check(previousUpper.Count == map.RendererMap.Width * map.RendererMap.Height &&
+              previousUpper.Any(cell => cell.IsActive),
+            "Generated highway did not populate active UpperCells for overhead structures.");
+        Check(map.RendererMap.Lighting is { Directional: { CastShadows: true, SkyVisibleOnly: true } } env &&
+              env.Ambient.Intensity > 0 && env.Ambient.EffectiveIndoorIntensity < env.Ambient.Intensity,
+            "Generated highway lighting did not configure ambient, indoor ambient, and shadow-casting directional sun.");
+        Check(map.RendererMap.Lights.Any(l => l.Kind == LightKind.Spot) &&
+              map.RendererMap.Lights.Any(l => l.Kind == LightKind.Point) &&
+              map.RendererMap.Lights.Any(l => l.Kind == LightKind.Area),
+            "Generated highway did not populate streetlamp spotlights, tunnel point sconces, and tunnel area light strips.");
+        var initialDynamicLights = scene.CaptureFrame().DynamicLights;
+        Check(initialDynamicLights.Count(l => l.Kind == LightKind.Spot && l.CastShadows) == 2 &&
+              initialDynamicLights.Any(l => l.Kind == LightKind.Point && l.CastShadows),
+            "GameScene did not emit player shadow-casting headlights and flashing barricade beacons.");
         var sectionsPerWindow = GeneratedHighway.WindowLength / GeneratedHighway.SectionLength;
         RecordLaneCounts(0);
+        for (var s = 0; s < sectionsPerWindow; s++)
+            if (map.TunnelStyleAt(map.FirstSection + s) is { } style) tunnelStyles.Add(style);
 
         const float frameTime = 1000f / 60;
         var lastDistance = 0d;
@@ -113,6 +131,7 @@ internal static class GeneratedHighwayChecks
             var renderMap = scene.CaptureFrame().Map;
             Check(renderMap.Width == GeneratedHighway.WindowWidth && renderMap.Height == GeneratedHighway.WindowLength &&
                     renderMap.Cells.Count == GeneratedHighway.WindowWidth * GeneratedHighway.WindowLength &&
+                    renderMap.UpperCells.Count == GeneratedHighway.WindowWidth * GeneratedHighway.WindowLength &&
                     ReferenceEquals(map.NavigationMap, navigation),
                 "Streaming replaced the navigation binding or changed the highway window capacity.");
             var layout = map.WorldMap;
@@ -120,7 +139,14 @@ internal static class GeneratedHighwayChecks
                     .Skip(GeneratedHighway.SectionLength + 1).Take(sharedRows)
                     .SequenceEqual(columns.Second.Skip(1).Take(sharedRows))),
                 "The map changed scenery in the overlapping rows during a section swap.");
+            Check(previousUpper.Skip((GeneratedHighway.SectionLength + 1) * renderMap.Width)
+                    .Take(sharedRows * renderMap.Width)
+                    .SequenceEqual(renderMap.UpperCells.Skip(renderMap.Width).Take(sharedRows * renderMap.Width)),
+                "Overhead UpperCells changed in the overlapping rows during a section swap.");
             previousLayout = layout;
+            previousUpper = renderMap.UpperCells;
+            if (map.TunnelStyleAt(map.FirstSection + sectionsPerWindow - 1) is { } nextStyle)
+                tunnelStyles.Add(nextStyle);
             RecordLaneCounts((sectionsPerWindow - 1) * GeneratedHighway.SectionLength);
             InspectRoadMarkings(renderMap);
             Check(previousMarkings.Skip(GeneratedHighway.SectionLength)
@@ -137,6 +163,8 @@ internal static class GeneratedHighwayChecks
                 lastDistance > GeneratedHighway.WindowLength && centerObstaclePassed,
             "The highway did not stream a long drive without unexpected revisions or seam impacts.");
         Check(laneCounts.SetEquals([2, 3, 4]), "Generated highways did not vary between two, three, and four lanes.");
+        Check(tunnelStyles.SetEquals([GeneratedHighway.TunnelStyle.Building, GeneratedHighway.TunnelStyle.Bridge, GeneratedHighway.TunnelStyle.Mountain]),
+            "Generated highways did not showcase all three overhead archetypes (Building, Bridge, Mountain).");
         var restarted = await loader.LoadHighwayAsync(seed);
         var spawn = restarted.Map.Spawn;
         Check(restarted.Map.Seed == seed && restarted.Map.FirstSection == initialSection && restarted.Map.Revision == initialRevision &&

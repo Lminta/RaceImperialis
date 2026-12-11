@@ -10,7 +10,7 @@ public sealed class SfxSystem : IDisposable
     private sealed record Shot(ISfxVoice Voice, Vector2 Position, float Volume, float Pitch);
     private readonly ISfxBackend<SfxCue> _backend;
     private readonly SfxSettings _settings;
-    private readonly float _volume;
+    private float _volume;
     private readonly Vector2[] _crowds;
     private readonly int[] _nearestCrowds;
     private readonly float[] _crowdDistances;
@@ -48,6 +48,15 @@ public sealed class SfxSystem : IDisposable
         _mudVariantCount = new[] { SfxCue.MudSlow, SfxCue.MudMid, SfxCue.MudHigh }
             .Select(cue => _settings.Clips.TryGetValue(cue, out var files) ? files.Length : 0)
             .Where(count => count > 0).DefaultIfEmpty(1).Min();
+    }
+
+    public void SetVolume(float volume)
+    {
+        if (_disposed) return;
+        if (!float.IsFinite(volume) || volume < 0 || volume > 1)
+            throw new ArgumentOutOfRangeException(nameof(volume));
+        _volume = volume;
+        if (_volume <= 0) _backend.SetPaused(true);
     }
 
     public static (float Gain, float Pan) SpatialMix(Vector2 listener, Vector2 forward, Vector2 source,
