@@ -16,8 +16,6 @@ namespace RaceImperialis.Game;
 public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings, GameplaySettings gameplay, AudioPreferences audioPreferences,
     SdlSceneRenderer renderer, SdlUiRenderer ui, SdlInput input) : IDisposable
 {
-    public const string DefaultMapPath = "maps/pine-loop.json";
-    public bool UsePineLoop { get; init; }
     public int HighwaySeed { get; init; } = GeneratedHighway.DefaultSeed;
     internal IKeyboardInput? DrivingInput { get; init; }
     private GameScene? _scene;
@@ -26,24 +24,20 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     private MusicPlayer? _music;
     private SfxSystem? _sfx;
     private MusicDefinition? _soundtrack;
-    private Vector2[] _crowds = [];
-    private Vector2 _countdownPosition;
-    private RaceDifficulty? _restart;
-    private MenuScreen _restartScreen = MenuScreen.None;
+    private bool _restart;
     private bool _needsFreshRun;
     private bool _pendingPauseBackdrop;
     private bool _forceWorldRenderForBackdrop;
     private float _fpsTime;
     private int _frames, _fps;
 
-    public GameScene Scene => _scene ?? throw new InvalidOperationException("Load a race first.");
+    public GameScene Scene => _scene ?? throw new InvalidOperationException("Load a highway run first.");
     public UiDocument Document => _hud!.Document;
-    public RaceDifficulty Difficulty { get; private set; } = gameplay.Opponents.DefaultDifficulty;
     public MenuScreen MenuScreen => _menu?.Screen ?? MenuScreen.None;
     public bool MenuOpen => _menu?.IsOpen == true;
     public bool QuitRequested { get; private set; }
 
-    public void Load(GraphicsPreferences preferences, RaceDifficulty? difficulty = null, MenuScreen initialScreen = MenuScreen.Main)
+    public void Load(GraphicsPreferences preferences, MenuScreen initialScreen = MenuScreen.Main)
     {
         input.Release();
         ui.SetDynamicImage(NativeMenu.PauseBackdropSource, null);
@@ -51,33 +45,18 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
         _sfx?.Dispose(); _sfx = null;
         _hud?.Dispose();
         _scene?.Dispose();
-        Difficulty = difficulty ?? Difficulty;
         var loader = new GameSceneLoader(assets, settings, gameplay);
-        IMap map;
-        ICharacterAppearance character;
-        if (UsePineLoop)
+        var (map, character) = loader.LoadHighwayAsync(HighwaySeed).GetAwaiter().GetResult();
+        _soundtrack = map.Music;
+        if (settings.RenderDistance > GeneratedHighway.MaxRenderDistance)
         {
-            var loaded = loader.LoadAsync(DefaultMapPath).GetAwaiter().GetResult();
-            (map, character, _soundtrack) = (loaded.Map, loaded.Character, loaded.Map.Music);
-        }
-        else
-        {
-            var loaded = loader.LoadHighwayAsync(HighwaySeed).GetAwaiter().GetResult();
-            (map, character, _soundtrack) = (loaded.Map, loaded.Character, loaded.Map.Music);
-            if (settings.RenderDistance > GeneratedHighway.MaxRenderDistance)
-            {
-                settings.RenderDistance = GeneratedHighway.MaxRenderDistance;
-                settings.FogStartDistance = Math.Min(settings.FogStartDistance, settings.RenderDistance - 1);
-            }
+            settings.RenderDistance = GeneratedHighway.MaxRenderDistance;
+            settings.FogStartDistance = Math.Min(settings.FogStartDistance, settings.RenderDistance - 1);
         }
         renderer.PrepareSceneAsync(map.RendererMap, resources: new(character.AddTextures(map.RendererMap.Textures))).GetAwaiter().GetResult();
-        _scene = new(map, character, DrivingInput ?? input, input, settings, gameplay, Difficulty);
+        _scene = new(map, character, DrivingInput ?? input, input, settings, gameplay);
         _scene.SetPaused(initialScreen != MenuScreen.None);
-        _crowds = map.AmbientEmitters.Where(e => e.Cue == "crowd").Select(e => e.Position).ToArray();
-        var gate = map.RendererMap.GetRace()?.StartFinish.Center;
-        _countdownPosition = gate == null ? new(map.Spawn.X, map.Spawn.Y) : new(gate[0], gate[1]);
-        _hud = new(true, map.RendererMap.GetRaceMinimap(), map is GeneratedHighway);
-        _hud.RestartRequested += Restart;
+        _hud = new();
         _menu = new(
             Document,
             settings,
@@ -94,7 +73,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
         InitializeAudio(audioPreferences.Current);
         _fpsTime = 0;
         _frames = 0;
-        _restart = null;
+        _restart = false;
         _needsFreshRun = false;
         _pendingPauseBackdrop = initialScreen == MenuScreen.Pause;
         _forceWorldRenderForBackdrop = initialScreen == MenuScreen.Pause;
@@ -147,26 +126,21 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     public void Restart()
     {
         ui.SetDynamicImage(NativeMenu.PauseBackdropSource, null);
-        _restartScreen = MenuScreen.None;
-        _restart = Difficulty;
+        _restart = true;
     }
 
     public void Frame(float milliseconds, Vector2 viewport, GraphicsPreferences preferences)
     {
-        if (_restart is { } next) Load(preferences, next, _restartScreen);
+        if (_restart) Load(preferences, MenuScreen.None);
         var wasPaused = Scene.Paused;
         Scene.SetPaused(MenuOpen);
-        var highway = Scene.Map as GeneratedHighway;
-        var firstSection = highway?.FirstSection ?? 0;
+        var highway = Scene.Map;
+        var firstSection = highway.FirstSection;
         Scene.Update(wasPaused != Scene.Paused ? 0 : Math.Min(100, milliseconds));
-        if (highway != null && highway.FirstSection != firstSection)
+        if (highway.FirstSection != firstSection)
             _sfx?.TranslateShots(new(0, (firstSection - highway.FirstSection) * GeneratedHighway.SectionLength));
-        var sound = audioPreferences.Current;
-        var race = Scene.PlayerRaceState;
-        var volume = race is { Phase: RacePhase.Countdown } countdown ? sound.CountdownVolumeScale(countdown.CountdownProgress) : 1;
-        _music?.SetPlaying(!Scene.Paused && (highway != null || race?.Phase is RacePhase.Countdown or RacePhase.Racing), volume);
+        _music?.SetPlaying(!Scene.Paused);
         _music?.Update();
-        if (race is { Phase: RacePhase.Finished } && input.Captured) input.Release();
         var frame = Scene.CaptureFrame();
         _sfx?.Update(Scene.CaptureAudioFrame(frame, !Scene.Paused, milliseconds / 1000));
         renderer.Render(frame);
@@ -180,7 +154,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             CapturePauseBackdrop(frame, viewport, _forceWorldRenderForBackdrop);
             _forceWorldRenderForBackdrop = false;
         }
-        _hud!.Update(Scene, frame, viewport, _fps, milliseconds, showGameplayHud: !_menu.IsMainMenuFlow);
+        _hud!.Update(Scene, frame, viewport, _fps, showGameplayHud: !_menu.IsMainMenuFlow);
         ui.Render(Document.BuildFrame(viewport, ui));
         renderer.Present(ui.Bitmap, renderWorld: !MenuOpen);
     }
@@ -190,8 +164,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
         ui.SetDynamicImage(NativeMenu.PauseBackdropSource, null);
         if (_needsFreshRun)
         {
-            _restartScreen = MenuScreen.None;
-            _restart = Difficulty;
+            _restart = true;
             return;
         }
         input.Capture();
@@ -243,7 +216,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             using var wave = assets.Open(path);
             return SfxClipLevels.MudGain(wave);
         });
-        _sfx = new(effects, sound, _crowds, _countdownPosition);
+        _sfx = new(effects, sound);
     }
 
     private void ApplyAudio(SoundSettings sound)
@@ -267,7 +240,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
         _menu!.SetCapturingBackdrop(true);
         try
         {
-            _hud!.Update(Scene, frame, viewport, _fps, 0, showGameplayHud: true);
+            _hud!.Update(Scene, frame, viewport, _fps, showGameplayHud: true);
             ui.Render(Document.BuildFrame(viewport, ui));
             using var world = renderer.CaptureWorldBitmap(forceWorldRender);
             var sourceUi = ui.Bitmap;

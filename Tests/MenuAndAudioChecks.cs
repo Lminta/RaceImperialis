@@ -58,7 +58,7 @@ internal static class MenuAndAudioChecks
             var graphicsPath = Path.Combine(directory, "graphics.json");
             var rendererSettings = new RendererSettings(1280, 720, 60);
             var graphicsPrefs = new GraphicsPreferences(rendererSettings, graphicsPath);
-            using var hud = new ExampleHud(car: true, route: null);
+            using var hud = new ExampleHud();
             Check(hud.Document.Find("pause") == null, "Old pause status banner must be removed from ExampleHud.");
 
             var started = 0; var continued = 0; var restarted = 0; var exitedToMain = 0; var exitedApp = 0;

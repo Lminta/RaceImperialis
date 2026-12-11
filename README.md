@@ -1,8 +1,8 @@
 # Race Imperialis
 
-A .NET 10 racing game using SDL3 and SDL GPU. The default drive is the Capital Highway, a generated route through an imperial city with two to four lanes. The game builds bends, straightaways, and changing road widths from boulevard, tunnel, and industrial sections. Civilian cars cruise around 80 km/h and share the road with occasional barricades and crates. Highway lanes are 3.6 m wide at the engine scale of 3 m per block. At interchanges, one-lane ramps split from the highway and merge back into it. Take a ramp to change which road is generated after the merge. The opposing carriageway has its own traffic and ramps, with double solid yellow center markings and physical dividers where the carriageways split.
+A .NET 10 racing game using SDL3 and SDL GPU. Capital Highway is a generated route through an imperial city with two to four lanes. The game builds bends, straightaways, and changing road widths from boulevard, tunnel, and industrial sections. Civilian cars cruise around 80 km/h and share the road with occasional barricades and crates. Highway lanes are 3.6 m wide at the engine scale of 3 m per block. At interchanges, one-lane ramps split from the highway and merge back into it. Take a ramp to change which road is generated after the merge. The opposing carriageway has its own traffic and ramps, with double solid yellow center markings and physical dividers where the carriageways split.
 
-Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout. Use `--pine-loop` to race two opponents on the original circuit.
+Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout.
 
 See the [game design document](GAME_DESIGN.md) for the setting, intended gameplay loop, and ideas under consideration.
 
@@ -51,7 +51,7 @@ dotnet run --project RaceImperialis/RaceImperialis.csproj -- --smoke-test --gpu=
 dotnet run --project RaceImperialis/RaceImperialis.csproj -- --highway-smoke-test
 ```
 
-The GPU smoke test opens a real window and exercises countdown/driving, cameras, column modes, resolution changes, menu pause, Easy restart, and GPU readback. It exits automatically and saves screenshots in `artifacts/native-<driver>/`. Smoke tests automatically use the first non-primary monitor when available. Their windows do not take focus or capture the mouse/keyboard; driving uses synthetic input. Run GPU tests sequentially to avoid competing GPU load. `--display=2` explicitly chooses the second monitor (numbered from 1); `--list-displays` lists monitor names and bounds. `--gpu-debug` enables SDL GPU validation; `--gpu=direct3d12` or `--gpu=vulkan` selects a backend.
+The GPU smoke test opens a real window and exercises highway driving, cameras, column modes, resolution changes, menu pause, same-seed restart, and GPU readback. The extended highway smoke test also checks streaming, traffic, junctions, and scenery. It exits automatically and saves screenshots in `artifacts/native-<driver>/`. Smoke tests automatically use the first non-primary monitor when available. Their windows do not take focus or capture the mouse/keyboard; driving uses synthetic input. Run GPU tests sequentially to avoid competing GPU load. `--display=2` explicitly chooses the second monitor (numbered from 1); `--list-displays` lists monitor names and bounds. `--gpu-debug` enables SDL GPU validation; `--gpu=direct3d12` or `--gpu=vulkan` selects a backend.
 
 After modifying HLSL, rebuild both shader formats:
 

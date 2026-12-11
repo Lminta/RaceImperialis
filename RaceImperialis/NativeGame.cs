@@ -25,9 +25,8 @@ public static class NativeGame
                 }
                 if (args.Contains("--list-displays")) return 0;
                 var highwaySmoke = args.Contains("--highway-smoke-test");
-                var raceSmoke = args.Contains("--smoke-test") && !highwaySmoke;
-                var smoke = highwaySmoke || raceSmoke;
-                var usePineLoop = !highwaySmoke && (raceSmoke || args.Contains("--pine-loop"));
+                var menuSmoke = args.Contains("--smoke-test") && !highwaySmoke;
+                var smoke = highwaySmoke || menuSmoke;
                 var seed = GeneratedHighway.DefaultSeed;
                 if (args.FirstOrDefault(arg => arg.StartsWith("--seed=", StringComparison.Ordinal)) is { } seedArgument
                     && !int.TryParse(seedArgument.AsSpan(7), out seed))
@@ -51,8 +50,7 @@ public static class NativeGame
                     preferences.LoadAsync().GetAwaiter().GetResult();
                     audioPreferences.LoadAsync().GetAwaiter().GetResult();
                 }
-                var title = usePineLoop ? "Race Imperialis — Pine Loop" : "Race Imperialis — Capital Highway";
-                var window = GpuDevice.Require(SDL.CreateWindow(title, 1280, 720,
+                var window = GpuDevice.Require(SDL.CreateWindow("Race Imperialis — Capital Highway", 1280, 720,
                     SDL.WindowFlags.Resizable | SDL.WindowFlags.HighPixelDensity | SDL.WindowFlags.Hidden |
                     (smoke ? SDL.WindowFlags.NotFocusable : 0)));
                 try
@@ -75,17 +73,18 @@ public static class NativeGame
                     using var renderer = new SdlSceneRenderer(gpu, assets, settings);
                     using var ui = new SdlUiRenderer(assets);
                     var input = new SdlInput(window, useRelativeMouse: !smoke);
-                    var highwayDriver = highwaySmoke ? new HighwaySmokeDriver(input) : null;
+                    var highwayDriver = smoke ? new HighwaySmokeDriver(input) : null;
                     using var game = new Wolf(assets, settings, gameplay, audioPreferences, renderer, ui, input)
                     {
-                        UsePineLoop = usePineLoop,
                         HighwaySeed = seed,
                         DrivingInput = highwayDriver
                     };
                     game.Load(preferences, initialScreen: highwaySmoke ? MenuScreen.None : MenuScreen.Main);
-                    var highway = highwaySmoke ? (GeneratedHighway)game.Scene.Map : null;
+                    var highway = highwaySmoke ? game.Scene.Map : null;
                     var clock = Stopwatch.StartNew(); var previous = clock.Elapsed.TotalMilliseconds;
-                    var quit = false; var frames = 0; var startPosition = game.Scene.Player.Transform.Position;
+                    var quit = false; var frames = 0;
+                    var startPosition = game.Scene.Player.Transform.Position;
+                    var startingSection = game.Scene.Map.FirstSection;
                     var smokeArtifacts = Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "native-" + renderer.Driver);
                     var tunnelCaptured = false;
                     var tunnelExitCaptured = false;
@@ -95,7 +94,8 @@ public static class NativeGame
                     var bendCaptured = false;
                     var junctionCaptured = false;
                     var oncomingCaptured = false;
-                    double pausedTime = 0;
+                    var pausedPosition = Vector2.Zero;
+                    GameScene? previousRun = null;
                     (Vector2 Origin, Vector2 Size) PresentationBounds()
                     {
                         SDL.GetWindowSize(window, out var logicalWidth, out var logicalHeight);
@@ -206,7 +206,7 @@ public static class NativeGame
                                 settings.ColumnInterlaceFactor = 1;
                             elapsed = 1000f / 60;
                         }
-                        else if (raceSmoke)
+                        else if (menuSmoke)
                         {
                             if (frames == 2)
                             {
@@ -215,11 +215,11 @@ public static class NativeGame
                                 renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "main-menu.png"), ui.Bitmap, validateWorld: false);
                                 game.StartFromMainMenu();
                             }
-                            if (frames > 2 && frames < 480) input.Keyboard.Press("KeyW");
+                            if (frames > 2 && frames < 480) highwayDriver!.Update(game.Scene);
                             if (frames == 350)
                             {
-                                if (game.Scene.PlayerRaceState?.Phase != RacePhase.Racing || Vector2.Distance(startPosition, game.Scene.Player.Transform.Position) < .1f)
-                                    throw new InvalidOperationException("Native countdown did not release driving.");
+                                if (game.Scene.Map.DistanceAt(game.Scene.Player.Transform.Position) < 1)
+                                    throw new InvalidOperationException("Starting from the main menu did not release highway driving.");
                                 renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "cockpit.png"), ui.Bitmap);
                                 input.Keyboard.Press("KeyV");
                             }
@@ -231,10 +231,15 @@ public static class NativeGame
                                 changed.Width = frames == 430 ? 800 : 960; changed.Height = frames == 430 ? 600 : 540;
                                 renderer.ApplySettings(changed.ToRendererSettings(settings)); game.Scene.ApplyGraphicsSettings(settings);
                             }
-                            if (frames == 480) { game.Pause(); pausedTime = game.Scene.PlayerRaceState!.Value.TotalMilliseconds; }
+                            if (frames == 480)
+                            {
+                                game.Pause();
+                                pausedPosition = game.Scene.Player.Transform.Position;
+                            }
                             if (frames == 490)
                             {
-                                if (game.Scene.PlayerRaceState!.Value.TotalMilliseconds != pausedTime) throw new InvalidOperationException("Pause menu did not pause the race.");
+                                if (!game.Scene.Paused || game.Scene.Player.Transform.Position != pausedPosition)
+                                    throw new InvalidOperationException("Pause menu did not stop highway driving.");
                                 renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "pause-menu.png"), ui.Bitmap);
                                 game.OpenGraphicsMenu();
                             }
@@ -245,9 +250,11 @@ public static class NativeGame
                             }
                             if (frames == 500)
                             {
-                                if (game.Scene.PlayerRaceState!.Value.TotalMilliseconds != pausedTime) throw new InvalidOperationException("Options submenu did not keep the race paused.");
+                                if (!game.Scene.Paused || game.Scene.Player.Transform.Position != pausedPosition)
+                                    throw new InvalidOperationException("Options submenu did not keep the highway paused.");
                                 renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "audio.png"), ui.Bitmap);
-                                game.Load(preferences, RaceDifficulty.Easy, initialScreen: MenuScreen.None);
+                                previousRun = game.Scene;
+                                game.Restart();
                             }
                             elapsed = 1000f / 60;
                         }
@@ -313,11 +320,14 @@ public static class NativeGame
                             }
                             if (frames >= 3600) throw new InvalidOperationException("The highway did not stream through the junction and districts.");
                         }
-                        if (raceSmoke && frames >= 520)
+                        if (menuSmoke && frames == 501 &&
+                            (ReferenceEquals(previousRun, game.Scene) || game.MenuOpen || game.Scene.Paused ||
+                             game.Scene.Map.Seed != seed || game.Scene.Map.FirstSection != startingSection ||
+                             Vector2.Distance(startPosition, game.Scene.Player.Transform.Position) > .02f))
+                            throw new InvalidOperationException("Restart did not create a fresh drive with the same seed.");
+                        if (menuSmoke && frames >= 520)
                         {
-                            if (game.Difficulty != RaceDifficulty.Easy || game.Scene.PlayerRaceState is not { Phase: RacePhase.AwaitingStart or RacePhase.Countdown, CompletedLaps: 0, TotalMilliseconds: 0 })
-                                throw new InvalidOperationException("Restart did not create a fresh Easy race.");
-                            Console.WriteLine($"PASS: SDL native smoke test, {frames} frames, main menu, driving, camera, columns 1/2/3, resize, pause blur, graphics/audio options, Easy restart, GPU readback; driver={renderer.Driver}"); break;
+                            Console.WriteLine($"PASS: SDL native smoke test, {frames} frames, main menu, driving, camera, columns 1/2/3, resize, pause blur, graphics/audio options, same-seed restart, GPU readback; driver={renderer.Driver}"); break;
                         }
                         var delay = 1000.0 / settings.TargetFPS - (clock.Elapsed.TotalMilliseconds - start);
                         if (delay > 1) SDL.Delay((uint)delay);

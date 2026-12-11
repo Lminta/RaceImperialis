@@ -34,9 +34,8 @@ Phonk is the sect's liturgical music and a core part of the game's identity. Ble
 
 | Area | What the repository has today |
 | --- | --- |
-| Default drive | Capital Highway, a seeded, streaming road with boulevard, tunnel, and industrial sections, bends, changing widths, ramps, opposing lanes, and roadside obstacles. [GeneratedHighway.cs](RaceImperialis/Game/GeneratedHighway.cs) |
+| Drive | Capital Highway, a seeded, streaming road with boulevard, tunnel, and industrial sections, bends, changing widths, ramps, opposing lanes, and roadside obstacles. [GeneratedHighway.cs](RaceImperialis/Game/GeneratedHighway.cs) |
 | Civilian traffic | Cars run in both directions, adjust their speed, and change lanes. [HighwayTraffic.cs](RaceImperialis/Game/HighwayTraffic.cs), [HighwayTrafficDriver.cs](RaceImperialis/Game/HighwayTrafficDriver.cs) |
-| Original racing demo | Pine Loop is a fixed circuit with two opponents, available with `--pine-loop`. [README](README.md) |
 | Engine | The game uses the WolfSlop submodule and its SDL3/SDL GPU provider. [Engine README](Engine/README.md) |
 
 The pursuit, absolution rewards, sect and car progression, and soundtrack described above are design direction. The [README](README.md) has launch instructions and verification commands.

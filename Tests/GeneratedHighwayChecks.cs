@@ -1,4 +1,5 @@
 using System.Numerics;
+using RaceImperialis.Audio;
 using RaceImperialis.Game;
 using WolfSlop.Engine.Assets;
 using WolfSlop.Engine.Graphics;
@@ -19,6 +20,10 @@ internal static class GeneratedHighwayChecks
         var source = new DirectoryAssetSource(contentRoot);
         var graphics = (await source.ReadJsonAsync<RendererSettings>("graphics-settings.json"))!;
         var gameplay = (await source.ReadJsonAsync<GameplaySettings>("gameplay-settings.json"))!;
+        graphics.Validate();
+        gameplay.Validate();
+        var sound = await source.ReadJsonAsync<SoundSettings>("audio-settings.json");
+        sound.Validate();
         graphics.RenderDistance = GeneratedHighway.MaxRenderDistance;
         var cameraMargin = graphics.RenderDistance + gameplay.Car.CameraFollowDistance;
         var loader = new GameSceneLoader(source, graphics, gameplay);
@@ -37,12 +42,15 @@ internal static class GeneratedHighwayChecks
             "Changing the seed did not vary the starting highway window.");
         Check(map.RendererMap.Sky is { } sky && File.Exists(Path.Combine(contentRoot, sky.Texture)),
             "The generated highway sky texture is missing.");
-        Check(loaded.Character.AddTextures(textures).Layers.Values.OfType<string>()
-                .All(path => File.Exists(Path.Combine(contentRoot, path))),
-            "The prepared highway texture catalog references a missing texture.");
+        var assets = loaded.Character.AddTextures(textures).Layers.Values.OfType<string>()
+            .Concat(map.Music!.Tracks)
+            .Concat(sound.Sfx.Clips.Values.SelectMany(paths => paths))
+            .Concat(["textures/highway/cockpit/cockpit.png", "textures/highway/cockpit/steering-wheel.png"]);
+        foreach (var asset in assets.Distinct())
+            Check(File.Exists(Path.Combine(contentRoot, asset)), $"Missing highway asset: {asset}");
 
         var keyboard = new HighwaySmokeDriver();
-        using var scene = new GameScene(map, loaded.Character, keyboard, new FakeMouse(), graphics, gameplay, null,
+        using var scene = new GameScene(map, loaded.Character, keyboard, new FakeMouse(), graphics, gameplay,
             enableHighwayTraffic: false);
         var car = (CarObject)scene.Player;
         var navigation = map.NavigationMap;
@@ -72,8 +80,21 @@ internal static class GeneratedHighwayChecks
 
         BoxImpact? firstImpact = null;
         car.Controller.WorldImpact += impact => firstImpact ??= impact;
-        Check(scene.RaceState == null && scene.Opponent == null && map.DistanceAt(car.Transform.Position) == 0,
-            "A generated highway did not start as a solo drive at zero distance.");
+        var spawnPosition = car.Transform.Position;
+        Check(map.DistanceAt(spawnPosition) == 0, "The highway did not start at zero distance.");
+        var viewSettings = new RendererSettings(1024, 768, 75) { FovDegrees = 110 };
+        scene.ApplyGraphicsSettings(viewSettings);
+        Check(MathF.Abs(car.Camera.Plane.Length() - viewSettings.CameraPlaneScale) < .0001f &&
+              MathF.Abs(scene.CaptureFrame().AspectRatio - 4f / 3f) < .0001f &&
+              car.Transform.Position == spawnPosition,
+            "A graphics change did not update the highway camera in place.");
+        scene.ApplyGraphicsSettings(graphics);
+        keyboard.Update(scene);
+        scene.SetPaused(true);
+        scene.Update(200);
+        Check(car.Transform.Position == spawnPosition && car.Controller.Speed == 0,
+            "The highway car moved while paused.");
+        scene.SetPaused(false);
 
         var laneCounts = new HashSet<int>();
         var tunnelStyles = new HashSet<GeneratedHighway.TunnelStyle>();

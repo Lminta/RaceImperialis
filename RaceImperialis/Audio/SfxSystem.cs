@@ -11,12 +11,8 @@ public sealed class SfxSystem : IDisposable
     private readonly ISfxBackend<SfxCue> _backend;
     private readonly SfxSettings _settings;
     private float _volume;
-    private readonly Vector2[] _crowds;
-    private readonly int[] _nearestCrowds;
-    private readonly float[] _crowdDistances;
     private readonly List<int> _staleMud = [];
     private readonly List<(int Id, SfxCue Cue)> _staleLoops = [];
-    private readonly Vector2 _countdownPosition;
     private readonly Dictionary<(int Id, SfxCue Cue), Loop> _loops = [];
     private readonly List<Shot> _shots = [];
     private readonly Dictionary<int, double> _impactTimes = [];
@@ -28,22 +24,15 @@ public sealed class SfxSystem : IDisposable
     private readonly HashSet<int> _mudContacts = [];
     private readonly Random _random;
     private readonly int _mudVariantCount;
-    private RacePhase? _previousPhase;
-    private int? _previousNumber;
     private double _clock;
     private bool _disposed;
 
-    public SfxSystem(ISfxBackend<SfxCue> backend, SoundSettings sound, IEnumerable<Vector2> crowds, Vector2 countdownPosition,
-        Random? random = null)
+    public SfxSystem(ISfxBackend<SfxCue> backend, SoundSettings sound, Random? random = null)
     {
         sound.Validate();
         _backend = backend;
         _settings = sound.Sfx;
         _volume = sound.Volume * _settings.Volume;
-        _crowds = crowds.ToArray();
-        _nearestCrowds = new int[Math.Min(_crowds.Length, _settings.MaxCrowdVoices)];
-        _crowdDistances = new float[_nearestCrowds.Length];
-        _countdownPosition = countdownPosition;
         _random = random ?? Random.Shared;
         _mudVariantCount = new[] { SfxCue.MudSlow, SfxCue.MudMid, SfxCue.MudHigh }
             .Select(cue => _settings.Clips.TryGetValue(cue, out var files) ? files.Length : 0)
@@ -122,21 +111,6 @@ public sealed class SfxSystem : IDisposable
             PlayShot(cue, impact.Position, _settings.ImpactVolume * Math.Clamp(impact.Speed / 12, .1f, 1),
                 .95f + .1f * (impact.SourceId % 5) / 4, frame);
         }
-        if (frame.Phase == RacePhase.Countdown && frame.CountdownNumber is { } number &&
-            (_previousPhase != RacePhase.Countdown || _previousNumber != number))
-            PlayShot(SfxCue.CountdownTick, _countdownPosition, _settings.CountdownVolume, 1, frame);
-        if (frame.Phase == RacePhase.Racing && _previousPhase == RacePhase.Countdown)
-            PlayShot(SfxCue.CountdownGo, _countdownPosition, _settings.CountdownVolume, 1, frame);
-        _previousPhase = frame.Phase;
-        _previousNumber = frame.CountdownNumber;
-        // Only the closest crowd groups get voices. Their spatial positions stay
-        // fixed in the map; turning the camera changes the perceived stereo side.
-        var crowdCount = FindNearestCrowds(frame.ListenerPosition);
-        for (var i = 0; i < crowdCount; i++)
-        {
-            var index = _nearestCrowds[i];
-            SetLoop(-index - 1, SfxCue.Crowd, _crowds[index], _settings.CrowdVolume, 1, frame);
-        }
         _staleLoops.Clear();
         foreach (var key in _loops.Keys)
             if (!_wanted.Contains(key)) _staleLoops.Add(key);
@@ -146,31 +120,6 @@ public sealed class SfxSystem : IDisposable
             _loops.Remove(key);
         }
         _backend.Commit();
-    }
-
-    private int FindNearestCrowds(Vector2 listener)
-    {
-        if (_nearestCrowds.Length == 0) return 0;
-        var count = 0;
-        var limit = _settings.CrowdMaxDistance * _settings.CrowdMaxDistance;
-        for (var index = 0; index < _crowds.Length; index++)
-        {
-            var distance = Vector2.DistanceSquared(_crowds[index], listener);
-            if (!(distance < limit)) continue;
-            var insert = count;
-            // Strict comparison keeps authored order for equally distant groups.
-            while (insert > 0 && distance < _crowdDistances[insert - 1]) insert--;
-            if (insert == _nearestCrowds.Length) continue;
-            for (var i = Math.Min(count, _nearestCrowds.Length - 1); i > insert; i--)
-            {
-                _nearestCrowds[i] = _nearestCrowds[i - 1];
-                _crowdDistances[i] = _crowdDistances[i - 1];
-            }
-            _nearestCrowds[insert] = index;
-            _crowdDistances[insert] = distance;
-            count = Math.Min(count + 1, _nearestCrowds.Length);
-        }
-        return count;
     }
 
     public static SfxCue MudBand(float speed, float mudMaxSpeed)
@@ -205,28 +154,27 @@ public sealed class SfxSystem : IDisposable
             _settings.MudVolume, 1, frame, variant);
     }
 
-    private void Mix(ISfxVoice voice, SfxFrame frame, Vector2 position, float volume, float pitch, bool crowd = false)
+    private void Mix(ISfxVoice voice, SfxFrame frame, Vector2 position, float volume, float pitch)
     {
         var spatial = SpatialMix(frame.ListenerPosition, frame.ListenerForward, position,
-            _settings.ReferenceDistance, crowd ? _settings.CrowdMaxDistance : _settings.MaxDistance);
+            _settings.ReferenceDistance, _settings.MaxDistance);
         voice.SetMix(_volume * volume * spatial.Gain, spatial.Pan, pitch);
     }
 
     private void SetLoop(int id, SfxCue cue, Vector2 position, float volume, float pitch, SfxFrame frame, int? variantIndex = null)
     {
-        var limit = cue == SfxCue.Crowd ? _settings.CrowdMaxDistance : _settings.MaxDistance;
+        var limit = _settings.MaxDistance;
         if (volume <= .001f || Vector2.DistanceSquared(position, frame.ListenerPosition) >= limit * limit) return;
         var key = (id, cue);
         _wanted.Add(key);
         if (!_loops.TryGetValue(key, out var loop))
         {
             if (_loops.Count + _shots.Count >= _settings.MaxVoices) return;
-            var phase = cue == SfxCue.Crowd ? (Math.Abs(id) * .381966f) % 1 : 0;
-            var voice = _backend.Play(cue, true, phase, id, variantIndex);
+            var voice = _backend.Play(cue, true, emitterId: id, variantIndex: variantIndex);
             if (voice == null) return;
             _loops[key] = loop = new(voice, cue);
         }
-        Mix(loop.Voice, frame, position, volume, pitch, cue == SfxCue.Crowd);
+        Mix(loop.Voice, frame, position, volume, pitch);
     }
 
     private void PlayShot(SfxCue cue, Vector2 position, float volume, float pitch, SfxFrame frame)

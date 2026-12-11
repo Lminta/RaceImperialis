@@ -23,7 +23,7 @@ internal static class HighwayJunctionChecks
             var loaded = await loader.LoadHighwayAsync(seed);
             var road = loaded.Map;
             var driver = new HighwaySmokeDriver(takeRamps: takeExit);
-            using var scene = new GameScene(road, loaded.Character, driver, new FakeMouse(), graphics, gameplay, null,
+            using var scene = new GameScene(road, loaded.Character, driver, new FakeMouse(), graphics, gameplay,
                 enableHighwayTraffic: false);
             var car = (CarObject)scene.Player;
             BoxImpact? impact = null;
