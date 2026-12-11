@@ -24,6 +24,8 @@ public sealed class GeneratedHighway : IMap
     internal const int MaxLanes = 4;
     internal const int FirstLane = -1, LastLane = FirstLane + MaxLanes - 1;
     internal const float WallClearance = .5f;
+    private const float OuterShoulder = WallClearance + 1f / CarSettings.MetersPerBlock;
+    private const float PillarClearance = .12f;
     internal const float PaintedMedianLimit = 1.5f;
     internal const float LaneWidth = 3.6f / CarSettings.MetersPerBlock;
     internal const float MinimumMergeLaneWidth = LaneWidth * .9875f;
@@ -312,14 +314,20 @@ public sealed class GeneratedHighway : IMap
                 var (rampLeft, rampRight) = RoadTiles(ramp);
                 var (opposingLeft, opposingRight) = RoadTiles(opposing);
                 var (opposingRampLeft, opposingRampRight) = RoadTiles(opposingRamp);
+                var outerRight = road.Center + road.HalfWidth;
+                var outerLeft = opposing.Center - opposing.HalfWidth;
+                if (ramp == null)
+                {
+                    // Reserve a full shoulder cell for props outside the interchange.
+                    right = Math.Max(EdgeTile(outerRight + OuterShoulder), (int)MathF.Ceiling(outerRight + PillarClearance));
+                    opposingLeft = Math.Min(EdgeTile(outerLeft - OuterShoulder),
+                        (int)MathF.Floor(outerLeft - PillarClearance) - 1);
+                }
                 var landmarkX = landmarkSide < 0 ? opposingLeft - 5 : right + 5;
                 var mainEdge = road.Center - road.HalfWidth;
                 var opposingEdge = opposing.Center + opposing.HalfWidth;
                 var medianWidth = mainEdge - opposingEdge;
                 var medianTile = (int)MathF.Floor((mainEdge + opposingEdge) / 2);
-                // A pillar blocks its whole grid cell. Keep that cell beyond the painted lanes.
-                var leftPillar = Math.Min(left, (int)MathF.Floor(mainEdge - .12f) - 1);
-                var rightPillar = Math.Max(right, (int)MathF.Ceiling(road.Center + road.HalfWidth + .12f));
                 var pillar = district == District.Boulevard && row is 10 or 34 ? Obelisk
                     : row % 12 == 3 + lanternOffset ? Lantern : 0;
                 var portal = district == District.Tunnel && (row == 0 || row == SectionLength - 1);
@@ -346,18 +354,18 @@ public sealed class GeneratedHighway : IMap
                         cells[x][y] = district == District.Tunnel ? wall : MedianBarrier;
                         continue;
                     }
+                    if (!end && ramp == null && district != District.Tunnel && pillar != 0 &&
+                        (x == right || x == opposingLeft))
+                    {
+                        cells[x][y] = pillar;
+                        continue;
+                    }
                     if (!end && (onRamp || onOpposingRamp || onOpposing && (!onHighway || highwayEdge)))
                     {
-                        var outsideEdge = x == opposingLeft || x == opposingRight && !onHighway ||
+                        var outsideEdge = x == opposingLeft || onOpposing && x + .5f <= outerLeft || x == opposingRight && !onHighway ||
                             !onHighway && (x == rampLeft || x == rampRight || x == opposingRampLeft || x == opposingRampRight);
                         cells[x][y] = district == District.Tunnel
                             ? (outsideEdge ? TunnelShoulder : TunnelRoad) : (outsideEdge ? Shoulder : Road);
-                        continue;
-                    }
-                    if (!end && ramp == null && district != District.Tunnel && pillar != 0 &&
-                        (x == rightPillar || x == leftPillar && x > opposingRight))
-                    {
-                        cells[x][y] = pillar;
                         continue;
                     }
                     if (!end && ramp == null && row == landmarkRow && x == landmarkX && district != District.Tunnel)
@@ -372,7 +380,8 @@ public sealed class GeneratedHighway : IMap
                         continue;
                     }
 
-                    cells[x][y] = highwayEdge switch
+                    var shoulder = highwayEdge || x + .5f >= outerRight;
+                    cells[x][y] = shoulder switch
                     {
                         true when district == District.Tunnel => TunnelShoulder,
                         true => Shoulder,

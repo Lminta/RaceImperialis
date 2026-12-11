@@ -49,17 +49,25 @@ internal static class GeneratedHighwayChecks
         var collider = new OrientedBoxCollider(navigation, car.Settings.Length, car.Settings.Width);
         foreach (var id in pillarIds)
         {
-            var positions = from x in Enumerable.Range(0, initialLayout.Length)
-                from y in Enumerable.Range(0, GeneratedHighway.WindowLength)
+            var positions = (from x in Enumerable.Range(0, initialLayout.Length)
+                from y in Enumerable.Range((int)map.Spawn.Y, 24)
                 where initialLayout[x][y] == id
-                select new Vector2(x + .5f, y + .5f);
-            var pillar = positions.First(position => position.Y >= map.Spawn.Y - 10 && position.Y <= map.Spawn.Y + 32);
-            var approach = pillar.X < map.Spawn.X ? -Vector2.UnitX : Vector2.UnitX;
-            var start = pillar - 2 * approach;
-            var collision = collider.MoveAndSlide(start, approach, 2 * approach, 0, 5 * approach);
-            Check(collider.CanOccupy(start, approach) && collision.Impact is { } hit &&
-                    hit.CellX == (int)pillar.X && hit.CellY == (int)pillar.Y,
-                "The player could drive through a roadside pillar.");
+                select new Vector2(x + .5f, y + .5f)).ToArray();
+            foreach (var side in new[] { -1, 1 })
+            {
+                var pillar = positions.First(position => MathF.Sign(position.X - map.Spawn.X) == side);
+                var carriageway = side < 0 ? map.OpposingRoadAt(pillar.Y) : map.RoadAt(pillar.Y);
+                var paintedEdge = carriageway.Center + side * carriageway.HalfWidth;
+                Check(side * (pillar.X - paintedEdge) > .5f,
+                    "A roadside pillar encroached on a painted driving lane.");
+
+                var approach = side * Vector2.UnitX;
+                var start = pillar - 2 * approach;
+                var collision = collider.MoveAndSlide(start, approach, 2 * approach, 0, 5 * approach);
+                Check(collider.CanOccupy(start, approach) && collision.Impact is { } hit &&
+                        hit.CellX == (int)pillar.X && hit.CellY == (int)pillar.Y,
+                    "The player could drive through a roadside pillar.");
+            }
         }
 
         BoxImpact? firstImpact = null;

@@ -86,13 +86,23 @@ public static class NativeGame
                     var junctionCaptured = false;
                     var oncomingCaptured = false;
                     double pausedTime = 0;
+                    (Vector2 Origin, Vector2 Size) PresentationBounds()
+                    {
+                        SDL.GetWindowSize(window, out var logicalWidth, out var logicalHeight);
+                        SDL.GetWindowSizeInPixels(window, out var width, out var height);
+                        var bounds = renderer.GetPresentationBounds(width, height);
+                        var toLogical = new Vector2((float)logicalWidth / Math.Max(1, width), (float)logicalHeight / Math.Max(1, height));
+                        return (new Vector2(bounds.X, bounds.Y) * toLogical,
+                            Vector2.Max(Vector2.One, new Vector2(bounds.W, bounds.H) * toLogical));
+                    }
+
                     while (!quit)
                     {
                         var start = clock.Elapsed.TotalMilliseconds;
                         var elapsed = (float)(start - previous); previous = start;
-                        SDL.GetWindowSize(window, out var logicalWidth, out var logicalHeight);
-                        SDL.GetWindowSizeInPixels(window, out var width, out var height);
-                        var viewport = new Vector2(Math.Max(1, logicalWidth), Math.Max(1, logicalHeight));
+                        var (origin, viewport) = PresentationBounds();
+                        Vector2 Pointer(float x, float y) => new Vector2(x, y) - origin;
+                        bool Inside(Vector2 point) => point.X >= 0 && point.Y >= 0 && point.X < viewport.X && point.Y < viewport.Y;
                         while (SDL.PollEvent(out var e))
                         {
                             if (e.Type is (uint)SDL.EventType.Quit or (uint)SDL.EventType.WindowCloseRequested) quit = true;
@@ -104,14 +114,18 @@ public static class NativeGame
                                 if (e.Key.Scancode == SDL.Scancode.R && !game.MenuOpen) game.Restart();
                                 if (!input.Captured) game.Document.Input.KeyDown(e.Key.Scancode switch { SDL.Scancode.Tab => "Tab", SDL.Scancode.Return => "Enter", SDL.Scancode.Space => " ", _ => "" });
                             }
-                            Vector2 Pointer(float x, float y) => new(x, y);
                             if (!input.Captured && e.Type == (uint)SDL.EventType.MouseButtonDown)
                             {
-                                if (!game.Document.Input.PointerDown(Pointer(e.Button.X, e.Button.Y)) && !game.MenuOpen) input.Capture();
+                                var point = Pointer(e.Button.X, e.Button.Y);
+                                if (Inside(point) && !game.Document.Input.PointerDown(point) && !game.MenuOpen) input.Capture();
                             }
                             if (!input.Captured && e.Type == (uint)SDL.EventType.MouseButtonUp) game.Document.Input.PointerUp(Pointer(e.Button.X, e.Button.Y));
                             if (!input.Captured && e.Type == (uint)SDL.EventType.MouseMotion) game.Document.Input.PointerMove(Pointer(e.Motion.X, e.Motion.Y));
-                            if (!input.Captured && e.Type == (uint)SDL.EventType.MouseWheel) game.Document.Input.Wheel(Pointer(e.Wheel.MouseX, e.Wheel.MouseY), -e.Wheel.Y * 32);
+                            if (!input.Captured && e.Type == (uint)SDL.EventType.MouseWheel)
+                            {
+                                var point = Pointer(e.Wheel.MouseX, e.Wheel.MouseY);
+                                if (Inside(point)) game.Document.Input.Wheel(point, -e.Wheel.Y * 32);
+                            }
                             input.Handle(e);
                         }
                         if (quit) break;
@@ -173,7 +187,7 @@ public static class NativeGame
                             }
                             elapsed = 1000f / 60;
                         }
-                        game.Frame(elapsed, viewport, preferences); frames++;
+                        game.Frame(elapsed, PresentationBounds().Size, preferences); frames++;
                         if (highway != null)
                         {
                             if (frames == 12) renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-cockpit.png"), ui.Bitmap);
