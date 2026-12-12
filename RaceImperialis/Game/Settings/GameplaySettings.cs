@@ -8,10 +8,10 @@ public sealed record GameplaySettings
 
     public CarSettings Car { get; init; } = new()
     {
-        Length = 4.81f / CarSettings.MetersPerBlock,
-        Width = 1.92f / CarSettings.MetersPerBlock,
-        Height = 1.40f / CarSettings.MetersPerBlock,
-        Wheelbase = 2.72f / CarSettings.MetersPerBlock
+        Length = 5.26f / CarSettings.MetersPerBlock,
+        Width = 2.04f / CarSettings.MetersPerBlock,
+        Height = 1.48f / CarSettings.MetersPerBlock,
+        Wheelbase = 3.02f / CarSettings.MetersPerBlock
     };
     public CameraShakeSettings CameraShake { get; init; } = new();
     public HighwayTrafficSettings Traffic { get; init; } = new();

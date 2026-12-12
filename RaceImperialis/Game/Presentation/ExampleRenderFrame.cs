@@ -7,7 +7,7 @@ namespace RaceImperialis.Game;
 // Presentation state interpreted by ExampleHud.
 public enum FirstPersonViewKind { None, Cockpit }
 
-public readonly record struct FirstPersonView(FirstPersonViewKind Kind, float WheelRotation = 0);
+public readonly record struct FirstPersonView(FirstPersonViewKind Kind, float WheelRotation = 0, float PendantRotation = 0);
 
 public readonly record struct ExampleRenderFrame(
     Vector2 Position,
@@ -19,7 +19,9 @@ public readonly record struct ExampleRenderFrame(
     Sprite? Character)
 {
     public IReadOnlyList<Sprite> Traffic { get; init; } = [];
+    public IReadOnlyList<Sprite> VehicleLamps { get; init; } = [];
     public Sprite? PlayerShadow { get; init; }
+    public Sprite? Hood { get; init; }
     public IReadOnlyList<Light> DynamicLights { get; init; } = [];
     public SceneLighting? Lighting { get; init; }
     public FirstPersonView FirstPerson { get; init; }
@@ -27,10 +29,12 @@ public readonly record struct ExampleRenderFrame(
 
     public static implicit operator RenderFrame(ExampleRenderFrame frame)
     {
-        var sprites = new List<Sprite>(2 + frame.Traffic.Count);
+        var sprites = new List<Sprite>(3 + frame.Traffic.Count + frame.VehicleLamps.Count);
         if (frame.PlayerShadow is { } shadow) sprites.Add(shadow);
         if (frame.Character is { } character) sprites.Add(character);
         sprites.AddRange(frame.Traffic);
+        sprites.AddRange(frame.VehicleLamps);
+        if (frame.Hood is { } hood) sprites.Add(hood);
         return new(frame.Position, frame.Direction, frame.Plane, frame.Map, frame.Pitch, frame.Elevation)
         {
             DynamicSprites = sprites,

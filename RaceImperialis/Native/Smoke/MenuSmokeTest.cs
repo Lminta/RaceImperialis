@@ -9,6 +9,7 @@ internal sealed class MenuSmokeTest(SdlSceneRenderer renderer, SdlUiRenderer ui,
 {
     private const int RestartFrame = 500;
     private const int FrameCount = 520;
+    private const int HornFrame = 60;
     private readonly Vector2 _start = startingRun.PlayerPose.Position;
     private readonly long _startingSection = startingRun.Map.FirstSection;
     private readonly int _seed = startingRun.Map.Seed;
@@ -25,6 +26,10 @@ internal sealed class MenuSmokeTest(SdlSceneRenderer renderer, SdlUiRenderer ui,
                     throw new InvalidOperationException("Game did not launch to the main menu.");
                 Capture("main-menu", validateWorld: false);
                 game.StartFromMainMenu();
+                break;
+            case HornFrame:
+                input.Keyboard.Press("KeyF");
+                input.Keyboard.Release("KeyF");
                 break;
             case 350:
                 if (game.Scene.Map.DistanceAt(game.Scene.PlayerPose.Position) < 1)
@@ -68,6 +73,14 @@ internal sealed class MenuSmokeTest(SdlSceneRenderer renderer, SdlUiRenderer ui,
 
     public override bool AfterFrame(Wolf game, int frames)
     {
+        if (frames == HornFrame + 1)
+        {
+            var driving = game.Scene.CaptureFrame();
+            if (game.Scene.CaptureAudioFrame(driving, true, FrameMilliseconds / 1000).HornPosition == null ||
+                driving.DynamicLights.Count(light => light is { Kind: LightKind.Spot, CastShadows: true, Range: > 28 }) != 2)
+                throw new InvalidOperationException("F did not sound the horn and flash both high beams.");
+            Capture("horn-high-beams");
+        }
         if (frames == RestartFrame + 1 &&
             (ReferenceEquals(_previousRun, game.Scene) || game.MenuOpen || game.Scene.Paused ||
              game.Scene.Map.Seed != _seed || game.Scene.Map.FirstSection != _startingSection ||
@@ -75,7 +88,7 @@ internal sealed class MenuSmokeTest(SdlSceneRenderer renderer, SdlUiRenderer ui,
             throw new InvalidOperationException("Restart did not create a fresh drive with the same seed.");
         if (frames < FrameCount) return false;
 
-        Console.WriteLine($"PASS: SDL native smoke test, {frames} frames, main menu, driving, camera, columns 1/2/3, resize, pause blur, graphics/audio options, same-seed restart, GPU readback (driver {Driver}).");
+        Console.WriteLine($"PASS: SDL native smoke test, {frames} frames, main menu, driving, horn and high beams, camera, columns 1/2/3, resize, pause blur, graphics/audio options, same-seed restart, GPU readback (driver {Driver}).");
         return true;
     }
 

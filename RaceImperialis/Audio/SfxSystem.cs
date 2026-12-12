@@ -73,6 +73,8 @@ public sealed class SfxSystem : IDisposable
             if (shot.Voice.Finished) { shot.Voice.Dispose(); _shots.RemoveAt(i); }
             else Mix(shot.Voice, frame, shot.Position, shot.Volume, shot.Pitch);
         }
+        if (frame.HornPosition is { } hornPosition)
+            PlayShot(SfxCue.Horn, hornPosition, .85f, 1, frame);
         foreach (var car in frame.Cars)
         {
             var speed = Math.Clamp(car.Speed / MathF.Max(1, car.MaxSpeed), 0, 1);

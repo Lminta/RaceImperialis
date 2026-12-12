@@ -3,6 +3,7 @@ using RaceImperialis.Game;
 using RaceImperialis.Game.Player;
 using WolfSlop.Engine.Assets;
 using WolfSlop.Engine.Graphics;
+using WolfSlop.Engine.Input;
 using WolfSlop.Engine.Physics;
 
 internal static class HighwayTrafficChecks
@@ -28,10 +29,10 @@ internal static class HighwayTrafficChecks
         const int seed = 1942;
         var trafficCapacity = 2 * gameplay.Traffic.VehiclesPerDirection;
 
-        async Task<GameScene> LoadScene(int highwaySeed)
+        async Task<GameScene> LoadScene(int highwaySeed, IKeyboardInput? keyboard = null)
         {
             var loaded = await loader.LoadHighwayAsync(highwaySeed);
-            return new GameScene(loaded.Map, loaded.Character, new FakeKeyboard(), new FakeMouse(), graphics, gameplay);
+            return new GameScene(loaded.Map, loaded.Character, keyboard ?? new FakeKeyboard(), new FakeMouse(), graphics, gameplay);
         }
 
         using var scene = await LoadScene(seed);
@@ -58,18 +59,18 @@ internal static class HighwayTrafficChecks
             "Traffic did not use the configured density and cruise speeds.");
 
         var palette = scene.Character.AddTextures(highway.RendererMap.Textures);
-        RenderFrame firstFrame = scene.CaptureFrame();
+        var firstFrame = scene.CaptureFrame();
         string[] trafficTextures =
         [
             "textures/highway/car/peasant-car-atlas.png",
             "textures/highway/car/peasant-sedan-atlas.png",
             "textures/highway/car/peasant-hatchback-atlas.png"
         ];
-        Check(firstFrame.DynamicSprites.Count == initial.Length &&
-                firstFrame.DynamicSprites.Select(sprite => palette.Layers[sprite.TextureLayer]).ToHashSet()
+        Check(firstFrame.Traffic.Count == initial.Length &&
+                firstFrame.Traffic.Select(sprite => palette.Layers[sprite.TextureLayer]).ToHashSet()
                     .SetEquals(trafficTextures) &&
                 trafficTextures.All(texture => File.Exists(Path.Combine(root, "RaceImperialis", "Content", texture))) &&
-                firstFrame.DynamicSprites.All(sprite => sprite.Atlas is { Directions: 16, Frames.Length: 16 } atlas &&
+                firstFrame.Traffic.All(sprite => sprite.Atlas is { Directions: 16, Frames.Length: 16 } atlas &&
                     Enumerable.Range(0, atlas.Directions).All(view => palette.Layers.TryGetValue(sprite.TextureLayer + (uint)view, out var path) &&
                         path == palette.Layers[sprite.TextureLayer]) &&
                     Enumerable.Range(0, atlas.Directions).All(view =>
@@ -80,8 +81,18 @@ internal static class HighwayTrafficChecks
                         return MathF.Abs(renderedAspect - expectedAspect) < 0.001f;
                     })),
             "The traffic vehicles need three body styles with 16 undistorted texture views each.");
+        var trafficAppearance = (HighwayCarAppearance)scene.Character;
+        foreach (var vehicle in scene.Traffic.Vehicles.Take(3))
+        {
+            var pose = vehicle.Car.Transform;
+            trafficAppearance.CreateTrafficSprite(vehicle, pose.Position + 6 * pose.Rotation, true, out var front);
+            trafficAppearance.CreateTrafficSprite(vehicle, pose.Position - 6 * pose.Rotation, true, out var rear);
+            Check(front is { Emissive: 1f } && rear is { Emissive: > 0 and < 1 } &&
+                  front.Value.TextureLayer == rear.Value.TextureLayer,
+                "Traffic should show bright headlamp lenses from the front and dim rear position lights from behind.");
+        }
         replay.Character.AddTextures(replay.Map.RendererMap.Textures);
-        Check(firstFrame.DynamicSprites.Select(sprite => sprite.TextureLayer).SequenceEqual(
+        Check(firstFrame.Traffic.Select(sprite => sprite.TextureLayer).SequenceEqual(
                 replay.CaptureFrame().Traffic.Select(sprite => sprite.TextureLayer)),
             "Restarting the same highway changed the traffic body styles.");
 
@@ -119,6 +130,10 @@ internal static class HighwayTrafficChecks
                 palette.Layers[shadow.TextureLayer] == "textures/highway/car/player-contact-shadow.png" &&
                 scene.CaptureFrame().PlayerShadow == null,
             "The chase contact shadow must follow the physical car on the road.");
+        Check(firstFrame.Hood is { Kind: SpriteKind.GroundPlane } hood &&
+              palette.Layers[hood.TextureLayer] == "textures/highway/car/capital-car-hood.png" &&
+              ((RenderFrame)firstFrame).DynamicSprites.Contains(hood) && level.Hood == null && elevated.Hood == null,
+            "The rendered hood should use the grand tourer's hood texture and only appear in the cockpit.");
 
         var fourViewDef = new SpriteDefinition
         {
@@ -279,7 +294,235 @@ internal static class HighwayTrafficChecks
         var headOnAudio = headOn.CaptureAudioFrame(headOn.CaptureFrame(), true, FrameTime / 1000);
         Check(headOnAudio.Impacts.Any(impact => impact.Material == "car") && headOnPlayer.Controller.Speed < 12,
             "Driving against traffic did not produce a head-on collision.");
+
+        var approachingDriver = PlaceEncounter(sparse, hornScenario: false);
+        var playerContact = false;
+        var originalLane = approachingDriver.Driver.Lane;
+        sparse.Update(FrameTime);
+        Check(approachingDriver.Driver.TargetLane == originalLane,
+            "A civilian should hold its lane when an oncoming player is still beyond its reaction window.");
+        var evaded = false;
+        for (var i = 0; i < 270; i++)
+        {
+            sparse.Update(FrameTime);
+            evaded |= approachingDriver.Driver.TargetLane != originalLane && MathF.Abs(approachingDriver.Driver.Steering) > .5f;
+            playerContact |= sparse.CaptureAudioFrame(sparse.CaptureFrame(), true, FrameTime / 1000).Impacts
+                .Any(impact => impact.SourceId == 1000 + approachingDriver.Id);
+        }
+        Check(evaded && !playerContact && sparse.PlayerPose.Position.Y < approachingDriver.Car.Transform.Position.Y,
+            "A civilian with a clear neighboring lane should evade a head-on encounter before passing the player.");
+
+        var fastRun = await new GameSceneLoader(assets, graphics, slowerTraffic).LoadHighwayAsync(seed);
+        using var fastEncounter = new GameScene(fastRun.Map, fastRun.Character, new FakeKeyboard(), new FakeMouse(), graphics, slowerTraffic);
+        var fastOncoming = PlaceEncounter(fastEncounter, hornScenario: false, headOnSpeed: 20, headOnPlayerRow: 38);
+        var fastImpact = false;
+        for (var i = 0; i < 100; i++)
+        {
+            fastEncounter.Update(FrameTime);
+            fastImpact |= fastEncounter.CaptureAudioFrame(fastEncounter.CaptureFrame(), true, FrameTime / 1000).Impacts
+                .Any(impact => impact.SourceId == 1000 + fastOncoming.Id);
+        }
+        Check(!fastImpact && fastEncounter.PlayerPose.Position.Y < fastOncoming.Car.Transform.Position.Y,
+            "A civilian should clear an open lane in time for a head-on pass at 216 km/h without a horn warning.");
+
+        using var blocked = await LoadScene(seed);
+        var blockedVehicle = PlaceEncounter(blocked, hornScenario: false);
+        var blockedLane = blockedVehicle.Driver.Lane;
+        var occupied = Enumerable.Repeat(new HighwayTrafficLane(false, false, float.PositiveInfinity), GeneratedHighway.MaxLanes).ToArray();
+        occupied[blockedLane - GeneratedHighway.FirstLane] = new(true, false, float.PositiveInfinity, PlayerWarning.HeadOn, EscapeSide: -1);
+        blockedVehicle.Driver.Update(blocked.Map, blockedVehicle.Car, occupied, FrameTime / 1000);
+        Check(blockedVehicle.Driver.Braking && blockedVehicle.Driver.Steering > .1f && blockedVehicle.Driver.TargetLane == blockedLane,
+            "A civilian should brake early and steer away within its lane when a head-on escape lane is blocked.");
+        occupied[blockedLane - GeneratedHighway.FirstLane] = new(true, false, float.PositiveInfinity, PlayerWarning.Imminent, EscapeSide: -1);
+        blockedVehicle.Driver.Update(blocked.Map, blockedVehicle.Car, occupied, FrameTime / 1000);
+        Check(blockedVehicle.Driver.Braking && blockedVehicle.Driver.TargetLane == blockedLane,
+            "A blocked driver should brake for a car entering from the side.");
+
+        var sightCells = new RenderCell[12];
+        sightCells[5] = new(0, 0, 0, RenderCellFlags.StopsRay | RenderCellFlags.Wall);
+        var sightMap = new RenderMap(4, 3, sightCells, [], [], new TextureCatalog([]), 0);
+        Check(!TrafficSight.IsClear(sightMap, new(.5f, 1.5f), new(3.5f, 1.5f)) &&
+              TrafficSight.IsClear(sightMap, new(.5f, .5f), new(3.5f, .5f)),
+            "Traffic sight should stop at the wall and remain clear down an open lane.");
+
+        var mergeRun = await new GameSceneLoader(assets, graphics, slowerTraffic).LoadHighwayAsync(seed);
+        using var merge = new GameScene(mergeRun.Map, mergeRun.Character, new FakeKeyboard(), new FakeMouse(), graphics, slowerTraffic);
+        var meeting = PlaceEncounter(merge, hornScenario: false);
+        var meetingLane = meeting.Driver.Lane;
+        var entrySide = meetingLane > GeneratedHighway.FirstLane ? 1 : -1;
+        var entryY = meeting.Car.Transform.Position.Y + 9;
+        var entryVelocity = new Vector2(-entrySide * .95f, -4);
+        merge.Player.Transform = merge.Player.Transform with { Rotation = Vector2.Normalize(entryVelocity) };
+        merge.Player.Controller.ResolveCarContact(new(merge.Map.RoadAt(entryY).LaneCenter(meetingLane) + entrySide * 1.04f, entryY),
+            entryVelocity);
+        merge.Update(FrameTime);
+        Check(meeting.Driver.TargetLane == meetingLane - entrySide,
+            "A civilian meeting a car entering from the side should select the clear lane away from the approaching car.");
+
+        occupied[blockedLane - GeneratedHighway.FirstLane] = new(true, false, float.PositiveInfinity, PlayerWarning.Horn, EscapeSide: -1);
+        blockedVehicle.Driver.Update(blocked.Map, blockedVehicle.Car, occupied, FrameTime / 1000);
+        Check(blockedVehicle.Driver.Braking && blockedVehicle.Driver.Steering > 0 && blockedVehicle.Driver.TargetLane == blockedLane,
+            "A honked-at driver with no gap should slow and move aside within its lane.");
+        CheckPanicSwerves(blocked.Map, gameplay.Traffic.CreateCarSettings(gameplay.Car), Check);
+
+        var hornKey = new KeyboardState();
+        var hornRun = await new GameSceneLoader(assets, graphics, slowerTraffic).LoadHighwayAsync(seed);
+        using var yielding = new GameScene(hornRun.Map, hornRun.Character, hornKey, new FakeMouse(), graphics, slowerTraffic);
+        var honkedAt = PlaceEncounter(yielding, hornScenario: true);
+        var travelLane = honkedAt.Driver.Lane;
+        yielding.Player.Controller.ResolveCarContact(yielding.PlayerPose.Position, Vector2.UnitY);
+        yielding.Update(FrameTime);
+        Check(honkedAt.Driver.TargetLane == travelLane, "A civilian unexpectedly yielded before hearing the horn.");
+        hornKey.Press("KeyF");
+        yielding.Update(FrameTime);
+        var hornFrame = yielding.CaptureFrame();
+        Check(honkedAt.Driver.TargetLane != travelLane &&
+              yielding.CaptureAudioFrame(hornFrame, true, FrameTime / 1000).HornPosition == yielding.PlayerPose.Position &&
+              hornFrame.DynamicLights.Count(light => light is { Kind: LightKind.Spot, CastShadows: true, Range: > 28 }) == 2,
+            "F should make a civilian yield and trigger a horn sound and two high beams, even in evening.");
+        yielding.Update(FrameTime);
+        Check(yielding.CaptureAudioFrame(yielding.CaptureFrame(), true, FrameTime / 1000).HornPosition == null,
+            "Holding F should play a single horn sound.");
+        for (var i = 0; i < 20; i++) yielding.Update(FrameTime);
+        Check(yielding.CaptureFrame().DynamicLights.All(light => !light.CastShadows),
+            "The horn should flash the high beams briefly.");
+
+        var passRun = await new GameSceneLoader(assets, graphics, slowerTraffic).LoadHighwayAsync(seed);
+        using var passing = new GameScene(passRun.Map, passRun.Character, new FakeKeyboard(), new FakeMouse(), graphics, slowerTraffic);
+        var passed = PlaceEncounter(passing, hornScenario: true);
+        var passedLane = passed.Driver.Lane;
+        var passedY = passed.Car.Transform.Position.Y + 3;
+        var passedRoad = passing.Map.RoadAt(passedY);
+        var side = passedLane == GeneratedHighway.FirstLane ? 1 : -1;
+        var mergeBack = new Vector2(-side * 2, 13);
+        passing.Player.Transform = passing.Player.Transform with { Rotation = Vector2.Normalize(mergeBack) };
+        passing.Player.Controller.ResolveCarContact(new(passedRoad.LaneCenter(passedLane + side), passedY), mergeBack);
+        for (var i = 0; i < 30; i++) passing.Update(FrameTime);
+        Check(passed.Driver.TargetLane == passedLane && !passed.Driver.Braking,
+            "A civilian should hold its lane and speed while a faster player finishes passing and pulls away.");
+
+        var noHornAssist = slowerTraffic with { Traffic = slowerTraffic.Traffic with { HornInfluence = 0 } };
+        var noAssistRun = await new GameSceneLoader(assets, graphics, noHornAssist).LoadHighwayAsync(seed);
+        var noAssistKey = new KeyboardState();
+        using var noAssist = new GameScene(noAssistRun.Map, noAssistRun.Character, noAssistKey, new FakeMouse(), graphics, noHornAssist);
+        var unyielding = PlaceEncounter(noAssist, hornScenario: true);
+        noAssistKey.Press("KeyF");
+        noAssist.Update(FrameTime);
+        var noAssistFrame = noAssist.CaptureFrame();
+        Check(unyielding.Driver.TargetLane == unyielding.Driver.Lane &&
+              noAssist.CaptureAudioFrame(noAssistFrame, true, FrameTime / 1000).HornPosition.HasValue &&
+              noAssistFrame.DynamicLights.Count(light => light is { Kind: LightKind.Spot, CastShadows: true, Range: > 28 }) == 2,
+            "Zero horn influence should suppress civilian yielding while retaining the horn and high beams.");
         return count;
+    }
+
+    private static void CheckPanicSwerves(GeneratedHighway map, CarSettings settings, Action<bool, string> check)
+    {
+        const float speed = 7;
+        var y = -map.FirstSection * GeneratedHighway.SectionLength + 7;
+        var road = map.RoadAt(y);
+        var outsideLane = GeneratedHighway.FirstLane + road.LaneCount - 1;
+        var wallDriver = new HighwayTrafficDriver(outsideLane, speed, new Random(1), 1, usesRamp: false);
+        using var wallCar = CreateCar(wallDriver, outsideLane);
+        var observations = new HighwayTrafficLane[GeneratedHighway.MaxLanes];
+        var wallImpact = false;
+        var crossedEdge = false;
+        wallCar.Controller.WorldImpact += _ => wallImpact = true;
+        TriggerPanic(wallDriver, wallCar, outsideLane);
+        for (var i = 0; i < 87; i++)
+        {
+            wallDriver.Update(map, wallCar, observations, FrameTime / 1000);
+            wallCar.Update(FrameTime);
+            var position = wallCar.Transform.Position;
+            crossedEdge |= position.X > map.RoadAt(position.Y).RightEdge;
+        }
+        check(crossedEdge && wallImpact,
+            "A trapped driver should swerve across the shoulder and be able to strike the roadside wall.");
+
+        var innerLane = outsideLane - 1;
+        var panicDriver = new HighwayTrafficDriver(innerLane, speed, new Random(2), 1, usesRamp: false);
+        using var panicCar = CreateCar(panicDriver, innerLane);
+        using var otherCar = CreateCar(new FakeKeyboard(), outsideLane);
+        TriggerPanic(panicDriver, panicCar, innerLane);
+        check(panicDriver.TargetLane == outsideLane && !panicDriver.Braking,
+            "An imminent head-on threat should send a trapped driver toward an occupied lane.");
+        var carImpact = false;
+        for (var i = 0; i < 65 && !carImpact; i++)
+        {
+            panicDriver.Update(map, panicCar, observations, FrameTime / 1000);
+            panicCar.Update(FrameTime);
+            otherCar.Update(FrameTime);
+            carImpact = CarContact.Resolve(panicCar, otherCar, map.NavigationMap, FrameTime / 1000,
+                firstStopped: false, secondStopped: false) is { Speed: > 0 };
+        }
+        check(carImpact, "A committed panic swerve should be able to collide with another vehicle.");
+        check(FindReachableRampEscape(), "A trapped driver next to a connected ramp should be able to escape onto it.");
+
+        CarObject CreateCar(IKeyboardInput input, int lane)
+        {
+            var car = new CarObject(input, new FakeMouse(), map.NavigationMap, settings);
+            car.Transform = car.Transform with { Rotation = Vector2.UnitY };
+            car.Controller.ResolveCarContact(new(road.LaneCenter(lane), y), Vector2.UnitY * speed);
+            return car;
+        }
+
+        void TriggerPanic(HighwayTrafficDriver driver, CarObject car, int lane, int side = 1)
+        {
+            var index = lane - GeneratedHighway.FirstLane;
+            observations[index] = new(true, false, 0, PlayerWarning.ImminentHeadOn, EscapeSide: side);
+            driver.Update(map, car, observations, FrameTime / 1000);
+            observations[index] = default;
+        }
+
+        bool FindReachableRampEscape()
+        {
+            for (var window = 0; window < 14; window++)
+            {
+                for (var row = 3 * GeneratedHighway.SectionLength; row < 4 * GeneratedHighway.SectionLength; row++)
+                {
+                    if (map.RampAt(row) is not { } ramp) continue;
+                    var main = map.RoadAt(row);
+                    var rampOffset = MathF.Abs(ramp.Center - main.Center) - main.HalfWidth;
+                    if (rampOffset <= 0 || rampOffset > ramp.HalfWidth + .4f) continue;
+                    var side = Math.Sign(ramp.Center - main.Center);
+                    var lane = GeneratedHighway.FirstLane + (side < 0 ? 0 : main.LaneCount - 1);
+                    var driver = new HighwayTrafficDriver(lane, speed, new Random(3), 1, usesRamp: false);
+                    using var car = CreateCar(driver, lane);
+                    var heading = Vector2.Normalize(new Vector2(map.RoadAt(row + .5f).LaneCenter(lane) -
+                        map.RoadAt(row - .5f).LaneCenter(lane), 1));
+                    car.Transform = car.Transform with { Rotation = heading };
+                    car.Controller.ResolveCarContact(new(main.LaneCenter(lane), row), heading * speed);
+                    TriggerPanic(driver, car, lane, side);
+                    for (var i = 0; i < 88; i++)
+                    {
+                        driver.Update(map, car, observations, FrameTime / 1000);
+                        car.Update(FrameTime);
+                    }
+                    if (driver.UsesRamp) return true;
+                }
+                var nextWindow = new Vector2(map.RoadAt(194).Center, 194);
+                map.TryAdvance(ref nextWindow);
+            }
+            return false;
+        }
+    }
+
+    private static HighwayTraffic.Vehicle PlaceEncounter(GameScene scene, bool hornScenario,
+        float headOnSpeed = 6.3f, float headOnPlayerRow = 47)
+    {
+        var civilian = scene.Traffic!.Vehicles.First(vehicle => vehicle.Driver.DirectionSign > 0);
+        var sectionStart = -scene.Map.FirstSection * GeneratedHighway.SectionLength;
+        var lane = civilian.Driver.Lane;
+        var civilianY = sectionStart + (hornScenario ? 26 : 7);
+        var playerY = sectionStart + (hornScenario ? 14 : headOnPlayerRow);
+        var playerHeading = hornScenario ? Vector2.UnitY : -Vector2.UnitY;
+        civilian.Car.Transform = civilian.Car.Transform with { Rotation = Vector2.UnitY };
+        civilian.Car.Controller.ResolveCarContact(new(scene.Map.RoadAt(civilianY).LaneCenter(lane), civilianY),
+            Vector2.UnitY * civilian.Driver.CruiseSpeed);
+        scene.Player.Transform = scene.Player.Transform with { Rotation = playerHeading };
+        scene.Player.Controller.ResolveCarContact(new(scene.Map.RoadAt(playerY).LaneCenter(lane), playerY),
+            playerHeading * (hornScenario ? civilian.Driver.CruiseSpeed : headOnSpeed));
+        return civilian;
     }
 
     private static bool RemainedInWorldSpace(TrafficPose before, TrafficPose after) =>

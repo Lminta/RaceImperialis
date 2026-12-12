@@ -37,7 +37,7 @@ internal static class HighwayWindowLighting
                                 1.02f, 11.5f, 28, 58, falloffRadius: 1.8f));
                             break;
                         case RoadsideShrine:
-                            lights.Add(Light.Point(new(position, 2.35f), new(1, .70f, .28f), 1.15f, 14, falloffRadius: 1.8f));
+                            lights.Add(Light.Point(new(position, 1.4f), new(1, .70f, .28f), 1.15f, 14, falloffRadius: 1.8f));
                             break;
                         case Brazier:
                             lights.Add(Light.Point(new(position, 1.45f), new(1, .48f, .14f), 1.18f, 12, falloffRadius: 1.5f));

@@ -4,11 +4,11 @@ A .NET 10 racing game using SDL3 and SDL GPU. Capital Highway is a generated rou
 
 Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout.
 
-Each run starts in evening, passes through dusk, and continues into night. The sun casts long shadows at dusk. At night, streetlights, tunnel fixtures, and vehicle lights turn on under dim ambient light. The generator reserves a long tunnel ahead when each phase is due and swaps the skybox while the player and camera are deep inside it.
+Each run starts in evening, passes through dusk, and continues into night. The sun casts long shadows at dusk, when cars turn on their headlights and rear position lights. Brake lights work in every phase. At night, streetlights and tunnel fixtures turn on under dim ambient light. The generator reserves a long tunnel ahead when each phase is due and swaps the skybox while the player and camera are deep inside it.
 
 Set `dayCycle.eveningSeconds` and `dayCycle.duskSeconds` in [gameplay-settings.json](RaceImperialis/Content/gameplay-settings.json) to set when each transition becomes due. The defaults are 75 and 55 seconds. `dayCycle.timeScale` multiplies active driving time. Use `2` to halve both timers or `0` to stay in evening. Each new phase starts its timer after the tunnel swap. Pausing stops the clock and restarting returns to evening.
 
-The `traffic` section of the same file controls the vehicle cap per direction, the cruise speed range in km/h, and the minimum spawn spacing in blocks. The [Capital Highway map asset](RaceImperialis/Content/maps/capital-highway.json) defines its object palette and music playlist.
+The `traffic` section of the same file controls the vehicle cap per direction, the cruise speed range in km/h, and the minimum spawn spacing in blocks. `traffic.hornInfluence` scales how far from the player drivers react to the horn. The [Capital Highway map asset](RaceImperialis/Content/maps/capital-highway.json) defines its object palette and music playlist.
 
 See the [game design document](GAME_DESIGN.md) for the setting, intended gameplay loop, and ideas under consideration.
 
@@ -22,7 +22,7 @@ dotnet run --project RaceImperialis/RaceImperialis.csproj
 
 The game uses SDL3 and requires the .NET 10 SDK and a compatible GPU and driver. The project defaults to `win-x64` on Windows and `linux-x64` on Linux. Windows can use D3D12 or Vulkan. Linux uses Vulkan.
 
-The game launches to the main menu (Start, Options, Exit). W accelerates; S brakes then reverses; A/D or arrows steer; Space brakes; V changes camera; mouse movement orbits the chase camera; R restarts. Esc opens the pause menu (Continue, Restart, Options, Exit) and releases the mouse; losing window focus also opens the pause menu. Menus also support Tab, arrow keys, and Enter.
+The game launches to the main menu (Start, Options, Exit). W accelerates; S brakes then reverses; A/D or arrows steer; Space brakes; F sounds the horn and flashes the high beams; V changes camera; mouse movement orbits the chase camera; R restarts. Esc opens the pause menu (Continue, Restart, Options, Exit) and releases the mouse; losing window focus also opens the pause menu. Menus also support Tab, arrow keys, and Enter.
 
 Options (available from both the main menu and the pause menu) contain Graphics and Music & Sound submenus. Graphics provides resolution presets, FPS cap, filtering, field of view, column rendering, render distance, and fog, saved to `RaceImperialis/graphics.json` under the user's local application-data directory (defaults from `Content/graphics-settings.json`). Music & Sound provides master, music, and sound effects volume sliders, saved to `RaceImperialis/audio.json` (defaults from `Content/audio-settings.json`). Cancel preserves active settings.
 

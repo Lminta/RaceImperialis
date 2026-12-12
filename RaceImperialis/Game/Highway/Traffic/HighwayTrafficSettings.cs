@@ -6,6 +6,7 @@ public sealed record HighwayTrafficSettings
     public int MinimumCruiseKph { get; init; } = 64;
     public int MaximumCruiseKph { get; init; } = 96;
     public float SpawnSpacing { get; init; } = 21;
+    public float HornInfluence { get; init; } = 1;
 
     public void Validate()
     {
@@ -13,6 +14,8 @@ public sealed record HighwayTrafficSettings
             MaximumCruiseKph < MinimumCruiseKph || MaximumCruiseKph == int.MaxValue ||
             !float.IsFinite(SpawnSpacing) || SpawnSpacing <= 0)
             throw new InvalidDataException("Traffic needs 0 to 64 vehicles per direction, positive cruise speeds in order, and positive spawn spacing.");
+        if (!float.IsFinite(HornInfluence) || HornInfluence < 0)
+            throw new InvalidDataException("Traffic horn influence must be finite and nonnegative.");
     }
 
     internal CarSettings CreateCarSettings(CarSettings player)

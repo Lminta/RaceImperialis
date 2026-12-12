@@ -64,7 +64,7 @@ public sealed class NativeMenu
 
         _controlsHint = document.Root.Add(new UiText("driving-controls")
         {
-            Text = "W accelerate · S reverse · A/D steer · Space brake\nV camera · Mouse look · Esc menu",
+            Text = "W accelerate · S reverse · A/D steer · Space brake\nF horn / high beams · V camera · Mouse look · Esc menu",
             Font = new(Size: 12),
             Style = new()
             {

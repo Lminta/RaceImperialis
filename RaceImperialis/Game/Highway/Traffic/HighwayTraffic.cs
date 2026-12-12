@@ -58,18 +58,18 @@ internal sealed class HighwayTraffic : IDisposable
         }
     }
 
-    public void Update(CarObject player, float milliseconds, List<SfxImpact> impacts)
+    public void Update(CarObject player, float milliseconds, List<SfxImpact> impacts, bool hornWarning = false)
     {
         if (!float.IsFinite(milliseconds) || milliseconds <= 0) return;
         _accumulator += Math.Min(milliseconds, MaxFrameMilliseconds);
         while (_accumulator + .0001 >= StepMilliseconds)
         {
-            Step(player, impacts);
+            Step(player, impacts, hornWarning);
             _accumulator = Math.Max(0, _accumulator - StepMilliseconds);
         }
     }
 
-    private void Step(CarObject player, List<SfxImpact> impacts)
+    private void Step(CarObject player, List<SfxImpact> impacts, bool hornWarning)
     {
         const float seconds = StepMilliseconds / 1000;
         var playerPosition = player.Transform.Position;
@@ -88,8 +88,8 @@ internal sealed class HighwayTraffic : IDisposable
         Span<HighwayTrafficLane> lanes = stackalloc HighwayTrafficLane[GeneratedHighway.MaxLanes];
         foreach (var vehicle in _vehicles)
         {
-            ObserveLanes(vehicle, player, lanes);
-            vehicle.Driver.Update(_road, vehicle.Car, lanes, seconds);
+            var playerPassing = ObserveLanes(vehicle, player, lanes, hornWarning);
+            vehicle.Driver.Update(_road, vehicle.Car, lanes, seconds, playerPassing);
         }
         player.Update(StepMilliseconds);
         foreach (var vehicle in _vehicles) vehicle.Car.Update(StepMilliseconds);
@@ -116,15 +116,38 @@ internal sealed class HighwayTraffic : IDisposable
         }
     }
 
-    private void ObserveLanes(Vehicle vehicle, CarObject player, Span<HighwayTrafficLane> lanes)
+    private bool ObserveLanes(Vehicle vehicle, CarObject player, Span<HighwayTrafficLane> lanes, bool hornWarning)
     {
         var position = vehicle.Car.Transform.Position;
         var playerPosition = player.Transform.Position;
         var direction = vehicle.Driver.DirectionSign;
         var usesRamp = vehicle.Driver.UsesRamp;
         var playerRoad = _road.TrafficRoadAt(playerPosition.Y, direction, usesRamp);
+        var playerVelocity = player.Controller.Velocity;
+        var playerRoadAlongPath = _road.TrafficRoadAt(playerPosition.Y + playerVelocity.Y * .25f, direction, usesRamp);
         var playerLaneCoverage = (playerRoad.LaneSpacing + player.Settings.Width) * .5f + .10f;
         var vehicleSpeed = MathF.Max(0, direction * vehicle.Car.Controller.Velocity.Y);
+        var gapToPlayer = direction * (playerPosition.Y - position.Y);
+        var playerSpeed = direction * playerVelocity.Y;
+        var closingSpeed = vehicleSpeed - playerSpeed;
+        var bumperClearance = (player.Settings.Length + _settings.Length) * .5f;
+        var bumperGap = gapToPlayer - bumperClearance;
+        var timeToPlayer = gapToPlayer > 0 && closingSpeed > .5f ? MathF.Max(0, bumperGap / closingSpeed) : float.PositiveInfinity;
+        var headOn = playerSpeed < -1 && -playerSpeed >= MathF.Abs(playerVelocity.X) * .85f;
+        var collisionHorizon = headOn ? 3f : 1.75f;
+        var toPlayer = playerPosition - position;
+        var distance = toPlayer.Length();
+        var canSeePlayer = distance <= 40 && (distance <= bumperClearance + 1.2f ||
+            Vector2.Dot(toPlayer, vehicle.Car.Transform.Rotation) >= distance * .35f);
+        var hornRange = MathF.Min(57 * _traffic.HornInfluence, GeneratedHighway.MaxRenderDistance);
+        var canHearHorn = hornWarning && distance < hornRange &&
+            Vector2.Dot(-toPlayer, player.Transform.Rotation) > distance * .38f;
+        var unobstructed = (canSeePlayer || canHearHorn) && TrafficSight.IsClear(_road.RendererMap, position, playerPosition);
+        var playerVisible = canSeePlayer && unobstructed;
+        var hornAudible = canHearHorn && unobstructed;
+        var playerPassing = playerVisible && playerSpeed > vehicleSpeed + .4f &&
+            gapToPlayer >= -bumperClearance && gapToPlayer < 12 && MathF.Abs(toPlayer.X) < playerRoad.LaneSpacing * 1.65f;
+        var collisionWidth = (player.Settings.Width + _settings.Width) * .5f + .16f;
         var laneEndLookahead = MathF.Max(29, vehicleSpeed * (HighwayTrafficDriver.MergeDuration + .6f));
         var currentRoad = _road.TrafficRoadAt(position.Y, direction, usesRamp);
         var aheadRoad = _road.TrafficRoadAt(position.Y + direction * laneEndLookahead, direction, usesRamp);
@@ -152,14 +175,37 @@ internal sealed class HighwayTraffic : IDisposable
                 observation = new(laneContinues && obstacleDistance > 23, true, limit);
             }
 
-            if (playerRoad.WidthOfLane(lane) >= GeneratedHighway.MinimumMergeLaneWidth &&
-                MathF.Abs(playerPosition.X - playerRoad.LaneCenter(lane)) < playerLaneCoverage)
+            if ((playerVisible || hornAudible) && playerRoad.WidthOfLane(lane) >= GeneratedHighway.MinimumMergeLaneWidth)
             {
-                var gap = direction * (playerPosition.Y - position.Y);
-                var playerSpeed = direction * player.Controller.Velocity.Y;
-                observation = ObserveVehicle(observation, gap, playerSpeed, vehicleSpeed);
-                if (playerSpeed < -1 && gap is > 0 and < 25)
-                    observation = observation with { ObstacleAhead = true };
+                var laneCenter = playerRoad.LaneCenter(lane);
+                var offset = playerPosition.X - laneCenter;
+                if (playerVisible && MathF.Abs(offset) < playerLaneCoverage)
+                {
+                    var occupied = ObserveVehicle(observation, gapToPlayer, playerSpeed, vehicleSpeed);
+                    observation = gapToPlayer > 0 && closingSpeed > .25f && MathF.Abs(offset) < collisionWidth
+                        ? occupied : observation with { CanEnter = occupied.CanEnter };
+                }
+
+                // Predict the player's lateral movement relative to the lane so a road bend alone does not look like a swerve.
+                var lateralSpeed = playerVelocity.X - (playerRoadAlongPath.LaneCenter(lane) - laneCenter) * 4;
+                var projectedOffset = offset + lateralSpeed * MathF.Min(timeToPlayer, 1.1f);
+                var crossingAlongside = !playerPassing && MathF.Abs(gapToPlayer) < bumperClearance + .8f &&
+                    MathF.Abs(offset) >= collisionWidth && MathF.Abs(offset + lateralSpeed * .55f) < collisionWidth;
+                var collisionAhead = timeToPlayer < collisionHorizon &&
+                    MathF.Abs(projectedOffset) < collisionWidth + .18f * MathF.Abs(lateralSpeed);
+                if (playerVisible && (crossingAlongside || collisionAhead))
+                {
+                    var warning = headOn && MathF.Abs(offset) < collisionWidth
+                        ? (crossingAlongside || timeToPlayer <= 2.25f ? PlayerWarning.ImminentHeadOn : PlayerWarning.HeadOn)
+                        : (crossingAlongside || timeToPlayer <= 1.15f ? PlayerWarning.Imminent : PlayerWarning.Collision);
+                    var sideOfApproach = MathF.Abs(offset) >= collisionWidth ? offset : projectedOffset;
+                    var escapeSide = MathF.Abs(sideOfApproach) > .12f ? -Math.Sign(sideOfApproach) : direction;
+                    observation = observation with { Warning = warning, EscapeSide = escapeSide };
+                }
+                else if (hornAudible && (MathF.Abs(offset) < playerLaneCoverage ||
+                    MathF.Abs(offset + lateralSpeed * .65f) < collisionWidth))
+                    observation = observation with { Warning = PlayerWarning.Horn,
+                        EscapeSide = MathF.Abs(offset) > .12f ? -Math.Sign(offset) : direction };
             }
             foreach (var other in _vehicles)
             {
@@ -174,6 +220,7 @@ internal sealed class HighwayTraffic : IDisposable
             }
             lanes[lane - GeneratedHighway.FirstLane] = observation;
         }
+        return playerPassing;
     }
 
     private static HighwayTrafficLane ObserveVehicle(HighwayTrafficLane lane, float gap, float otherSpeed, float vehicleSpeed)

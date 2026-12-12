@@ -18,6 +18,7 @@ public sealed record SfxSettings
         [SfxCue.EngineIdle] = ["sounds/engine-idle-1.wav", "sounds/engine-idle-2.wav", "sounds/engine-idle-3.wav"],
         [SfxCue.EngineLoad] = ["sounds/engine-load-1.wav", "sounds/engine-load-2.wav", "sounds/engine-load-3.wav"],
         [SfxCue.Brakes] = ["sounds/brakes-1.wav", "sounds/brakes-2.wav", "sounds/brakes-3.wav"],
+        [SfxCue.Horn] = ["sounds/horn.wav"],
         [SfxCue.ImpactHard] = ["sounds/impact-hard-1.wav", "sounds/impact-hard-2.wav", "sounds/impact-hard-3.wav"],
         [SfxCue.ImpactMetal] = ["sounds/impact-metal-1.wav", "sounds/impact-metal-2.wav", "sounds/impact-metal-3.wav"],
         [SfxCue.ImpactWood] = ["sounds/impact-wood-1.wav", "sounds/impact-wood-2.wav", "sounds/impact-wood-3.wav"],

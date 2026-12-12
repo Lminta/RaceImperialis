@@ -14,12 +14,18 @@ public readonly record struct DrivingViewState(bool ThirdPerson, bool Paused, fl
 public sealed class GameScene : IScene
 {
     private const float MaxSoloFrameMilliseconds = 250;
+    private const double HornCooldownSeconds = .36;
+    private const double HornWarningSeconds = 2.1;
+    private const double HighBeamFlashSeconds = .28;
     private readonly IKeyboardInput _input;
     private bool _disposed;
     private float _aspectRatio;
     private readonly CarSfxState[] _audioCars = new CarSfxState[1];
     private readonly List<SfxImpact> _audioImpacts = [];
+    private readonly CockpitPendant _pendant = new();
     private double _drivingSeconds;
+    private double _hornStartedAt = double.NegativeInfinity;
+    private bool _hornPressed;
 
     public GeneratedHighway Map { get; }
     public CarObject Player { get; }
@@ -73,7 +79,10 @@ public sealed class GameScene : IScene
         _audioCars[0] = new(0, Player.Transform.Position, controller.Speed, Player.Settings.Asphalt.MaxForwardSpeed,
             controller.Throttle, controller.Acceleration, controller.Braking, controller.OnMud,
             Player.Settings.OffRoad.MaxForwardSpeed);
-        return new(frame.Position, frame.Direction, _audioCars, _audioImpacts, active, seconds);
+        return new(frame.Position, frame.Direction, _audioCars, _audioImpacts, active, seconds)
+        {
+            HornPosition = _hornPressed ? Player.Transform.Position : null
+        };
     }
 
     public void SetPaused(bool paused)
@@ -87,11 +96,17 @@ public sealed class GameScene : IScene
     public void Update(float deltaMilliseconds)
     {
         _audioImpacts.Clear();
+        _hornPressed = false;
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (Paused) return;
         var maxFrameTime = Traffic != null ? HighwayTraffic.MaxFrameMilliseconds : MaxSoloFrameMilliseconds;
         var milliseconds = float.IsFinite(deltaMilliseconds) ? Math.Clamp(deltaMilliseconds, 0, maxFrameTime) : 0;
         _drivingSeconds += milliseconds / 1000.0;
+        if (_input.ConsumeAction() && _drivingSeconds - _hornStartedAt >= HornCooldownSeconds)
+        {
+            _hornStartedAt = _drivingSeconds;
+            _hornPressed = true;
+        }
         var pose = Player.Transform;
         var position = pose.Position;
         if (Map.TryAdvance(ref position))
@@ -100,15 +115,18 @@ public sealed class GameScene : IScene
             Traffic?.Translate(position.Y - pose.Position.Y);
         }
         if (Traffic != null)
-            Traffic.Update(Player, milliseconds, _audioImpacts);
+            Traffic.Update(Player, milliseconds, _audioImpacts, _drivingSeconds - _hornStartedAt < HornWarningSeconds);
         else
             Player.Update(milliseconds);
+        var controller = Player.Controller;
+        // Positive yaw turns left in world coordinates. Positive screen rotation pushes the pendant left.
+        var rightwardAcceleration = -controller.SignedSpeed * controller.AngularVelocity;
+        _pendant.Update(rightwardAcceleration, milliseconds / 1000);
         if (Map.UpdateDayCycle(_drivingSeconds, Player.Controller.Velocity.Y))
         {
-            var view = Player.Look.View(Player.Transform, Player.Camera.ThirdPerson, Map.RendererMap, Player.Settings);
+            var view = CaptureCameraView(Map.RendererMap);
             Map.TryCompleteDayTransition(_drivingSeconds, Player.Transform.Position, view.Position);
         }
-        _input.ConsumeAction();
     }
 
     public ExampleRenderFrame CaptureFrame()
@@ -116,7 +134,7 @@ public sealed class GameScene : IScene
         var camera = Player.Camera;
         var map = Map.RendererMap;
         var car = Player;
-        var carView = car.Look.View(car.Transform, camera.ThirdPerson, map, car.Settings);
+        var carView = CaptureCameraView(map);
         var shake = car.Look.Shake;
         var direction = car.Look.Direction(car.Transform);
         var cosine = MathF.Cos(shake.X);
@@ -124,21 +142,44 @@ public sealed class GameScene : IScene
         direction = new(direction.X * cosine - direction.Y * sine, direction.X * sine + direction.Y * cosine);
         var plane = new Vector2(direction.Y, -direction.X) * camera.Plane.Length();
         var highwayAppearance = Character as HighwayCarAppearance;
-        Sprite? sprite = camera.ThirdPerson && carView.Distance > .35f
-            ? highwayAppearance?.CreatePlayerSprite(car, carView) ?? Character.CreateSprite(car, carView.Position)
-            : null;
+        var runningLights = Map.VehicleRunningLightsOn;
+        var highBeam = _drivingSeconds - _hornStartedAt < HighBeamFlashSeconds;
+        var vehicleLamps = new List<Sprite>();
+        Sprite? sprite = null;
+        if (camera.ThirdPerson && carView.Distance > .35f)
+        {
+            Sprite? lamps = null;
+            sprite = highwayAppearance?.CreatePlayerSprite(car, carView, runningLights, highBeam, out lamps)
+                ?? Character.CreateSprite(car, carView.Position);
+            if (lamps is { } playerLamps) vehicleLamps.Add(playerLamps);
+        }
+        Sprite[] trafficSprites = [];
+        if (Traffic != null && highwayAppearance != null)
+        {
+            trafficSprites = new Sprite[Traffic.Vehicles.Count];
+            for (var index = 0; index < trafficSprites.Length; index++)
+            {
+                trafficSprites[index] = highwayAppearance.CreateTrafficSprite(Traffic.Vehicles[index], carView.Position, runningLights, out var lamps);
+                if (lamps is { } trafficLamps) vehicleLamps.Add(trafficLamps);
+            }
+        }
         return new(carView.Position, direction, plane, map, car.Look.Pitch + shake.Y, carView.Elevation, sprite)
         {
             AspectRatio = _aspectRatio,
             PlayerShadow = sprite != null ? highwayAppearance?.CreatePlayerShadow(car) : null,
-            Traffic = Traffic != null && highwayAppearance != null
-                ? Traffic.Vehicles.Select(vehicle => highwayAppearance.CreateTrafficSprite(vehicle, carView.Position)).ToArray() : [],
-            DynamicLights = HighwayDynamicLighting.Capture(Map, car, Traffic, carView.Position, _drivingSeconds),
+            Hood = camera.ThirdPerson ? null : highwayAppearance?.CreatePlayerHood(car),
+            Traffic = trafficSprites,
+            VehicleLamps = vehicleLamps,
+            DynamicLights = HighwayDynamicLighting.Capture(Map, car, Traffic, carView.Position, _drivingSeconds, highBeam),
             FirstPerson = camera.ThirdPerson ? default : new(FirstPersonViewKind.Cockpit,
                 -Math.Clamp(car.Controller.SteeringAngle / (car.Settings.MaxSteeringDegrees * MathF.PI / 180), -1, 1)
-                    * car.Settings.SteeringWheelDegrees * MathF.PI / 180)
+                    * car.Settings.SteeringWheelDegrees * MathF.PI / 180, _pendant.Angle)
         };
     }
+
+    private CameraView CaptureCameraView(RenderMap map) => !Player.Camera.ThirdPerson && Character is HighwayCarAppearance
+        ? HighwayCarAppearance.CockpitView(Player)
+        : Player.Look.View(Player.Transform, Player.Camera.ThirdPerson, map, Player.Settings);
 
     RenderFrame IScene.CaptureFrame() => CaptureFrame();
 

@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Numerics;
 using RaceImperialis.Audio;
 using RaceImperialis.Game;
+using RaceImperialis.Game.Player;
 using WolfSlop.Engine.Assets;
 using WolfSlop.Engine.Graphics;
 using WolfSlop.Engine.Physics;
@@ -40,6 +42,7 @@ internal static class GeneratedHighwayChecks
         var initialRevision = map.Revision;
         Check(!SameLayout(initialLayout, variation.Map.WorldMap),
             "Changing the seed did not vary the starting highway window.");
+        CheckCockpit(variation.Map, variation.Character, graphics, gameplay, Check);
         Check(map.RendererMap.Sky is { } sky && File.Exists(Path.Combine(contentRoot, sky.Texture)),
             "The generated highway sky texture is missing.");
         var gantry = await source.ReadJsonAsync<SpriteDefinition>("objects/highway/sprite-gantry-sign.json");
@@ -54,7 +57,8 @@ internal static class GeneratedHighwayChecks
         var assets = loaded.Character.AddTextures(textures).Layers.Values.OfType<string>()
             .Concat(map.Music!.Tracks)
             .Concat(sound.Sfx.Clips.Values.SelectMany(paths => paths))
-            .Concat(["textures/highway/cockpit/cockpit.png", "textures/highway/cockpit/steering-wheel.png"]);
+            .Concat(["textures/highway/cockpit/cockpit.png", "textures/highway/cockpit/steering-wheel.png",
+                "textures/highway/cockpit/pendant.png"]);
         foreach (var asset in assets.Distinct())
             Check(File.Exists(Path.Combine(contentRoot, asset)), $"Missing highway asset: {asset}");
 
@@ -243,6 +247,78 @@ internal static class GeneratedHighwayChecks
             for (var row = start; row < GeneratedHighway.WindowLength; row++)
                 laneCounts.Add(map.RoadAt(row + .5f).LaneCount);
         }
+    }
+
+    private static void CheckCockpit(GeneratedHighway map, ICharacterAppearance character, RendererSettings graphics,
+        GameplaySettings gameplay, Action<bool, string> check)
+    {
+        const float frameMilliseconds = 1000f / 60;
+        var viewport = new Vector2(1280, 720);
+        var keyboard = new FakeKeyboard();
+        using var scene = new GameScene(map, character, keyboard, new FakeMouse(), graphics, gameplay, enableHighwayTraffic: false);
+        using var hud = new ExampleHud();
+
+        keyboard.KeyState = new() { Right = true };
+        scene.Update(200);
+        var parked = scene.CaptureFrame();
+        check(parked.FirstPerson.WheelRotation > 0 && parked.FirstPerson.PendantRotation == 0,
+            "Turning the wheel while parked should leave the cockpit pendant at rest.");
+        check(parked.Hood is { } hood && hood.Elevation < parked.Elevation &&
+              Vector2.Dot(parked.Position - scene.PlayerPose.Position, scene.PlayerPose.Direction) < 0 &&
+              MathF.Abs(Vector2.Dot(hood.Position - scene.PlayerPose.Position, scene.PlayerPose.Direction) + hood.Scale.Y / 2 -
+                  scene.Player.Settings.Length / 2) < .001f && hood.Scale.X == scene.Player.Settings.Width,
+            "The hood should reach the front of the grand tourer's collision box and sit below the driver's eye.");
+
+        var car = scene.Player;
+        car.Controller.ResolveCarContact(car.Transform.Position, car.Transform.Rotation * 10);
+        for (var frame = 0; frame < 12; frame++) scene.Update(frameMilliseconds);
+        var turning = scene.CaptureFrame();
+        check(turning.FirstPerson.PendantRotation > .03f,
+            "A moving right turn should swing the pendant left.");
+
+        var speed = MathF.Round(car.Controller.Speed * GameplaySettings.KilometersPerHourPerBlockPerSecond)
+            .ToString(CultureInfo.InvariantCulture);
+        hud.Update(scene, turning, viewport, 60);
+        var cockpit = hud.Document.BuildFrame(viewport).Nodes;
+        check(cockpit.All(node => node.Id != "speed") &&
+            cockpit.Any(node => node.Id == "view.speed" && node.Label == speed + " km/h" && node.Drawing?.Shapes.Count > 0),
+            "The cockpit should show live speed on the dashboard and hide the standalone speedometer.");
+        var pendant = cockpit.Single(node => node.Id == "view.pendant");
+        var pivot = Vector2.Transform(new(pendant.Width / 2, 0), pendant.Transform.Matrix);
+        var tip = Vector2.Transform(new(pendant.Width / 2, pendant.Height), pendant.Transform.Matrix);
+        check(Vector2.Distance(pivot, new(1556f / 1672 * viewport.X, 34f / 941 * viewport.Y)) < .01f && tip.X < pivot.X,
+            "The swinging pendant should stay attached at the roof pivot.");
+
+        scene.SetPaused(true);
+        scene.Update(200);
+        check(scene.CaptureFrame().FirstPerson.PendantRotation == turning.FirstPerson.PendantRotation,
+            "Pausing should freeze the pendant.");
+        scene.SetPaused(false);
+        keyboard.ViewToggleRequested = true;
+        scene.Update(frameMilliseconds);
+        hud.Update(scene, scene.CaptureFrame(), viewport, 60);
+        var chase = hud.Document.BuildFrame(viewport).Nodes;
+        check(chase.Any(node => node.Id == "speed-value") && chase.All(node => node.Id != "view.speed"),
+            "Switching to the chase camera should restore the standalone speedometer.");
+
+        var y = MathF.Floor(map.Spawn.Y) + .5f;
+        var wallX = (int)map.RoadAt(y).Center;
+        while (map.NavigationMap.IsWalkable(wallX, (int)y)) wallX++;
+        var halfLength = car.Settings.Length / 2;
+        var collider = new OrientedBoxCollider(map.NavigationMap, car.Settings.Length, car.Settings.Width);
+        var impact = collider.MoveAndSlide(new(wallX - halfLength - .4f, y), Vector2.UnitX, Vector2.UnitX, 0, Vector2.UnitX * 5);
+        car.Transform = new() { Position = impact.Position, Rotation = impact.Direction };
+        car.Controller.ResolveCarContact(impact.Position, impact.Velocity);
+        car.Camera.ThirdPerson = false;
+        keyboard.ActionRequested = true;
+        scene.Update(0);
+        var stopped = scene.CaptureFrame();
+        check(impact.Collided && stopped.Hood is { } stoppedHood &&
+              MathF.Abs(stoppedHood.Position.X + stoppedHood.Scale.Y / 2 - wallX) < .001f &&
+              stopped.DynamicLights is [{ CastShadows: true } left, { CastShadows: true } right] &&
+              left.Position.X < wallX && right.Position.X < wallX && left.Position.X > wallX - .003f &&
+              right.Position.X > wallX - .003f && left.Position.Z < .5f + stoppedHood.Elevation,
+            "At a front impact the hood should meet the wall and both headlight origins should stay just inside the bumper.");
     }
 
     private static bool SameLayout(int[][] left, int[][] right) =>

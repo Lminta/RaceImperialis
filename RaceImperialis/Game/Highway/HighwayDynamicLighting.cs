@@ -11,23 +11,25 @@ internal static class HighwayDynamicLighting
     private const float BeaconRange = 60;
 
     public static Light[] Capture(GeneratedHighway map, CarObject player, HighwayTraffic? traffic,
-        Vector2 observer, double drivingSeconds)
+        Vector2 observer, double drivingSeconds, bool highBeam = false)
     {
-        if (!map.ArtificialLightsOn) return [];
-
+        var runningLights = map.VehicleRunningLightsOn;
         var lights = new List<Light>();
-        AddCarLights(lights, player, isPlayer: true, showTaillights: true);
+        AddCarLights(lights, player, runningLights, isPlayer: true, showTaillights: true, highBeam: highBeam);
         if (traffic != null)
         {
+            var range = runningLights ? TrafficHeadlightRange : TrafficTaillightRange;
             var nearby = traffic.Vehicles
+                .Where(vehicle => runningLights || vehicle.Car.Controller.Braking > 0)
                 .Select(vehicle => (vehicle.Car, DistanceSquared: Vector2.DistanceSquared(vehicle.Car.Transform.Position, observer)))
-                .Where(item => item.DistanceSquared <= TrafficHeadlightRange * TrafficHeadlightRange)
+                .Where(item => item.DistanceSquared <= range * range)
                 .OrderBy(item => item.DistanceSquared)
                 .Take(MaxLitTrafficCars);
             foreach (var (car, distanceSquared) in nearby)
-                AddCarLights(lights, car, isPlayer: false, showTaillights: distanceSquared <= TrafficTaillightRange * TrafficTaillightRange);
+                AddCarLights(lights, car, runningLights, isPlayer: false, showTaillights: distanceSquared <= TrafficTaillightRange * TrafficTaillightRange);
         }
 
+        if (!map.ArtificialLightsOn) return lights.ToArray();
         foreach (var (section, position) in map.BarricadeBeacons)
         {
             if (Vector2.DistanceSquared(new(position.X, position.Y), observer) > BeaconRange * BeaconRange) continue;
@@ -40,34 +42,42 @@ internal static class HighwayDynamicLighting
         return lights.ToArray();
     }
 
-    private static void AddCarLights(List<Light> lights, CarObject car, bool isPlayer, bool showTaillights)
+    private static void AddCarLights(List<Light> lights, CarObject car, bool runningLights, bool isPlayer, bool showTaillights,
+        bool highBeam = false)
     {
+        var braking = Math.Clamp(car.Controller.Braking, 0f, 1f);
+        if (!runningLights && !highBeam && braking == 0) return;
         var pose = car.Transform;
         if (pose.Rotation.LengthSquared() <= 1e-6f) return;
         var forward = Vector2.Normalize(pose.Rotation);
-        var front = pose.Position + forward * (car.Settings.Length * .48f);
-        if (isPlayer)
+        var right = new Vector2(forward.Y, -forward.X);
+        if (runningLights || highBeam)
         {
-            var lateral = new Vector2(forward.Y, -forward.X) * (car.Settings.Width * .30f);
-            var beam = Light.Spot(new(front - lateral, .28f), new(forward, -.07f), new(1, .96f, .84f),
-                2.55f, 28, 15, 36, castShadows: true, falloffRadius: 3.4f);
-            lights.Add(beam);
-            lights.Add(beam with { Position = new(front + lateral, .28f) });
-        }
-        else
-        {
-            lights.Add(Light.Spot(new(front, .28f), new(forward, -.08f), new(1, .94f, .80f),
-                2.05f, 20, 15, 34, falloffRadius: 2.4f));
+            // Mount the sources at the height and spacing of the lenses in the straight-on car frames.
+            var frontOffset = isPlayer ? car.Settings.Length * .5f - .001f : car.Settings.Length * .49f;
+            var front = pose.Position + forward * frontOffset;
+            var height = car.Settings.Height * (isPlayer ? .37f : .41f);
+            var halfSpacing = car.Settings.Width * (isPlayer ? .31f : .32f);
+            var headlight = isPlayer
+                ? Light.Spot(new(front, height), new(forward, highBeam ? -.025f : -.07f), new(1, .96f, .84f),
+                    highBeam ? 4.3f : 2.55f, highBeam ? 44 : 28, 15, 36, castShadows: true, falloffRadius: 3.4f)
+                : Light.Spot(new(front, height), new(forward, -.08f), new(1, .94f, .80f),
+                    1.025f, 20, 15, 34, falloffRadius: 2.4f);
+            AddPair(headlight, halfSpacing);
         }
 
-        if (!showTaillights) return;
-        var rear = new Vector3(pose.Position - forward * (car.Settings.Length * .52f), .26f);
-        var braking = Math.Clamp(car.Controller.Braking, 0f, 1f);
-        var direction = new Vector3(-forward, -.25f);
-        lights.Add(isPlayer
-            ? Light.Spot(rear, direction, new(1, .12f, .06f), float.Lerp(.85f, 2.1f, braking),
-                float.Lerp(4.2f, 7, braking), 38, 74, falloffRadius: .95f)
-            : Light.Spot(rear, direction, new(1, .14f, .08f), float.Lerp(.65f, 1.6f, braking),
-                float.Lerp(3.5f, 5.5f, braking), 38, 72, falloffRadius: .85f));
+        if (!showTaillights || (!runningLights && braking == 0)) return;
+        var rear = pose.Position - forward * (car.Settings.Length * .50f);
+        var taillight = Light.Spot(new(rear, car.Settings.Height * (isPlayer ? .43f : .45f)),
+            new(-forward, -.08f), new(1, .14f, .08f), float.Lerp(.055f, .18f, braking),
+            float.Lerp(1.35f, 2.3f, braking), 22, 44, falloffRadius: .75f);
+        AddPair(taillight, car.Settings.Width * (isPlayer ? .35f : .39f));
+
+        void AddPair(Light light, float halfSpacing)
+        {
+            var offset = new Vector3(right * halfSpacing, 0);
+            lights.Add(light with { Position = light.Position - offset });
+            lights.Add(light with { Position = light.Position + offset });
+        }
     }
 }

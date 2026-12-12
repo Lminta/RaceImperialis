@@ -8,30 +8,61 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
     : ICharacterAppearance
 {
     private const string ContactShadow = "textures/highway/car/player-contact-shadow.png";
+    private const string Hood = "textures/highway/car/capital-car-hood.png";
     private uint _shadowLayer;
+    private uint _hoodLayer;
 
     public TextureCatalog AddTextures(TextureCatalog scene)
     {
         var textures = elevatedPlayer.AddTextures(player.AddTextures(scene));
         foreach (var model in traffic) textures = model.AddTextures(textures);
         var layers = textures.Layers.ToDictionary();
-        for (_shadowLayer = 0; _shadowLayer < TextureCatalog.MaxLayers && layers.ContainsKey(_shadowLayer);
-            _shadowLayer++) { }
-        if (_shadowLayer == TextureCatalog.MaxLayers)
-            throw new InvalidDataException("The player contact shadow needs one free texture layer.");
-        layers.Add(_shadowLayer, ContactShadow);
+        _shadowLayer = AddTexture(ContactShadow);
+        _hoodLayer = AddTexture(Hood);
         return new TextureCatalog(layers, textures.Frames.ToDictionary());
+
+        uint AddTexture(string path)
+        {
+            uint layer = 0;
+            while (layer < TextureCatalog.MaxLayers && layers.ContainsKey(layer)) layer++;
+            if (layer == TextureCatalog.MaxLayers)
+                throw new InvalidDataException($"{path} needs one free texture layer.");
+            layers.Add(layer, path);
+            return layer;
+        }
     }
 
     public Sprite CreateSprite(IControlledActor actor, Vector2 observer) => player.CreateSprite(actor, observer);
 
-    public Sprite CreatePlayerSprite(CarObject actor, CameraView view)
+    public static CameraView CockpitView(CarObject actor)
+    {
+        var pose = actor.Transform;
+        var right = new Vector2(pose.Rotation.Y, -pose.Rotation.X);
+        var eye = pose.Position - pose.Rotation * (actor.Settings.Length * .10f) - right * (actor.Settings.Width * .17f);
+        return new(eye, MathF.Min(.67f, actor.Settings.Height * 1.03f) - .5f, 0);
+    }
+
+    public Sprite CreatePlayerHood(CarObject actor)
+    {
+        var pose = actor.Transform;
+        var settings = actor.Settings;
+        var hoodLength = settings.Length * .49f;
+        var center = pose.Position + pose.Rotation * ((settings.Length - hoodLength) * .5f);
+        return new(center, _hoodLayer, 0)
+        {
+            Kind = SpriteKind.GroundPlane,
+            Scale = new(settings.Width, hoodLength),
+            Elevation = MathF.Min(.52f, settings.Height * .78f) - .5f,
+            RotationDegrees = MathF.Atan2(pose.Rotation.Y, pose.Rotation.X) * 180 / MathF.PI
+        };
+    }
+
+    public Sprite CreatePlayerSprite(CarObject actor, CameraView view, bool runningLights, bool highBeam, out Sprite? lamps)
     {
         var level = player.CreateSprite(actor, view.Position);
         var aboveCar = view.Elevation - level.Elevation;
-        var sprite = aboveCar > view.Distance * MathF.Tan(21f * MathF.PI / 180f)
-            ? elevatedPlayer.CreateSprite(actor, view.Position)
-            : level;
+        var appearance = aboveCar > view.Distance * MathF.Tan(21f * MathF.PI / 180f) ? elevatedPlayer : player;
+        var sprite = appearance == player ? level : appearance.CreateSprite(actor, view.Position);
 
         var body = actor.Transform;
         var settings = actor.Settings;
@@ -63,7 +94,7 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
         // Keep the tire line on the ground and fit the art to the chassis as seen by the camera.
         var art = sprite.Atlas!.Frames[sprite.ViewFrame(view.Position)];
         var height = (rightEdge - leftEdge) * depth * (art.Height / (float)art.Width);
-        return sprite with
+        sprite = sprite with
         {
             Position = view.Position + depth * (-towardCamera + cameraRight * ((leftEdge + rightEdge) * .5f)),
             AtlasOrigin = body.Position,
@@ -71,6 +102,8 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
             Elevation = (height - 1) * .5f + .004f,
             FacingCamera = true
         };
+        lamps = appearance.LampOverlay(sprite, view.Position, runningLights, actor.Controller.Braking > 0, highBeam);
+        return sprite;
     }
 
     public Sprite CreatePlayerShadow(CarObject actor) => new(actor.Transform.Position, _shadowLayer, 0)
@@ -81,6 +114,11 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
         RotationDegrees = MathF.Atan2(actor.Transform.Rotation.Y, actor.Transform.Rotation.X) * 180 / MathF.PI
     };
 
-    public Sprite CreateTrafficSprite(HighwayTraffic.Vehicle vehicle, Vector2 observer) =>
-        traffic[(vehicle.Id - 1) % traffic.Length].CreateSprite(vehicle.Car, observer);
+    public Sprite CreateTrafficSprite(HighwayTraffic.Vehicle vehicle, Vector2 observer, bool runningLights, out Sprite? lamps)
+    {
+        var appearance = traffic[(vehicle.Id - 1) % traffic.Length];
+        var sprite = appearance.CreateSprite(vehicle.Car, observer);
+        lamps = appearance.LampOverlay(sprite, observer, runningLights, vehicle.Car.Controller.Braking > 0);
+        return sprite;
+    }
 }

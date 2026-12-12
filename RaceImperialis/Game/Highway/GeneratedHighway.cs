@@ -66,6 +66,7 @@ public sealed class GeneratedHighway : IMap
     public long FirstSection => _window.FirstSection;
     internal HighwayDayPhase DayPhase => _dayCycle.Phase;
     internal bool ArtificialLightsOn => DayPhase == HighwayDayPhase.Night;
+    internal bool VehicleRunningLightsOn => DayPhase is HighwayDayPhase.Dusk or HighwayDayPhase.Night;
     internal IReadOnlyList<(long Section, Vector3 Position)> BarricadeBeacons => _presentation.BarricadeBeacons;
     public ActorStartDefinition Spawn { get; } = new()
     {

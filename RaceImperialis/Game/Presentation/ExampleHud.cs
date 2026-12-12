@@ -7,8 +7,12 @@ namespace RaceImperialis.Game;
 /// <summary>Application-owned HUD content built entirely from engine UI controls.</summary>
 public sealed class ExampleHud : IDisposable
 {
+    private const string CockpitTextures = "textures/highway/cockpit/";
+    private static readonly Vector2 CockpitSize = new(1672, 941);
     private readonly UiPanel _view, _speed;
-    private readonly UiImage _wheel;
+    private readonly UiPanel _cockpit;
+    private readonly UiImage _wheel, _pendant;
+    private readonly CockpitSpeedDisplay _cockpitSpeed;
     private readonly UiText _speedValue, _fps;
     private Vector2 _viewport;
 
@@ -28,8 +32,18 @@ public sealed class ExampleHud : IDisposable
             Disabled = "#66717a"
         };
         _view = Document.Root.Add(new UiPanel("view") { Style = UiStyle.Fill with { ZIndex = -10 } });
-        _view.Add(new UiImage("view.cockpit") { Source = "textures/highway/cockpit/cockpit.png", Style = UiStyle.Fill });
-        _wheel = _view.Add(new UiImage("view.wheel") { Source = "textures/highway/cockpit/steering-wheel.png" });
+        _cockpit = _view.Add(new UiPanel("view.art")
+        {
+            Style = new() { Width = CockpitSize.X, Height = CockpitSize.Y, TransformOrigin = Vector2.Zero }
+        });
+        _pendant = _cockpit.Add(new UiImage("view.pendant")
+        {
+            Source = CockpitTextures + "pendant.png",
+            Style = new() { Position = new(1495, 34), Width = 122, Height = 330, TransformOrigin = new(.5f, 0) }
+        });
+        _cockpit.Add(new UiImage("view.cockpit") { Source = CockpitTextures + "cockpit.png", Style = UiStyle.Fill });
+        _cockpitSpeed = new(_cockpit);
+        _wheel = _view.Add(new UiImage("view.wheel") { Source = CockpitTextures + "steering-wheel.png" });
         _fps = Document.Root.Add(Text("fps", "", new(Size: 11)));
         _fps.Style = new() { Anchor = new(0, 1), Pivot = new(0, 1), Position = new(8, -8), Padding = new(5, 3), Background = "#111923b3", CornerRadius = 3, ZIndex = 10 };
 
@@ -49,20 +63,29 @@ public sealed class ExampleHud : IDisposable
     {
         var resized = viewport != _viewport;
         _viewport = viewport;
-        _view.Visible = showGameplayHud && frame.FirstPerson.Kind == FirstPersonViewKind.Cockpit;
+        var cockpit = frame.FirstPerson.Kind == FirstPersonViewKind.Cockpit;
+        _view.Visible = showGameplayHud && cockpit;
         _fps.Visible = showGameplayHud;
-        _speed.Visible = showGameplayHud;
+        _speed.Visible = showGameplayHud && !cockpit;
         if (resized)
         {
-            _wheel.Style = new() { Anchor = new(.42f, .86f), Pivot = new(.5f), Width = viewport.X * .28f, Height = viewport.X * .28f,
-                TransformOrigin = new(.5f), Rotation = frame.FirstPerson.WheelRotation };
+            var scale = viewport / CockpitSize;
+            var wheelSize = 396 * MathF.Min(scale.X, scale.Y);
+            _cockpit.Style = _cockpit.Style with { Scale = scale };
+            _wheel.Style = new() { Anchor = new(.42f, 1.015f), Pivot = new(.5f), Width = wheelSize, Height = wheelSize };
             _speedValue.Font = _speedValue.Font! with { Size = Math.Clamp(viewport.Y / 12, 28, 72) };
         }
-        else if (_view.Visible) _wheel.Rotation = frame.FirstPerson.WheelRotation;
 
         _fps.Text = (fps?.ToString(CultureInfo.InvariantCulture) ?? "—") + " FPS";
-        _speedValue.Text = MathF.Round(scene.Player.Controller.Speed * GameplaySettings.KilometersPerHourPerBlockPerSecond)
-            .ToString(CultureInfo.InvariantCulture);
+        var speed = MathF.Round(scene.Player.Controller.Speed * GameplaySettings.KilometersPerHourPerBlockPerSecond)
+            .ToString("0", CultureInfo.InvariantCulture);
+        if (_view.Visible)
+        {
+            _wheel.Rotation = frame.FirstPerson.WheelRotation;
+            _pendant.Rotation = frame.FirstPerson.PendantRotation;
+            _cockpitSpeed.Update(speed);
+        }
+        else if (_speed.Visible) _speedValue.Text = speed;
     }
 
     public void Dispose() => Document.Dispose();
