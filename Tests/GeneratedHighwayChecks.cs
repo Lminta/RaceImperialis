@@ -126,14 +126,9 @@ internal static class GeneratedHighwayChecks
         Check(map.RendererMap.Lighting is { Directional: { CastShadows: true, SkyVisibleOnly: true } } env &&
               env.Ambient.Intensity > 0 && env.Ambient.EffectiveIndoorIntensity < env.Ambient.Intensity,
             "Generated highway lighting did not configure ambient, indoor ambient, and shadow-casting directional sun.");
-        Check(map.RendererMap.Lights.Any(l => l.Kind == LightKind.Spot) &&
-              map.RendererMap.Lights.Any(l => l.Kind == LightKind.Point) &&
-              map.RendererMap.Lights.Any(l => l.Kind == LightKind.Area),
-            "Generated highway did not populate streetlamp spotlights, tunnel point sconces, and tunnel area light strips.");
-        var initialDynamicLights = scene.CaptureFrame().DynamicLights;
-        Check(initialDynamicLights.Count(l => l.Kind == LightKind.Spot && l.CastShadows) == 2 &&
-              initialDynamicLights.Any(l => l.Kind == LightKind.Point && l.CastShadows),
-            "GameScene did not emit player shadow-casting headlights and flashing barricade beacons.");
+        Check(map.RendererMap.Lights.Count == 0 && scene.CaptureFrame().DynamicLights.Count == 0 &&
+              map.RendererMap.Sprites.All(sprite => sprite.Emissive == 0),
+            "An evening start should have the street lights, vehicle lights and emissive fixtures off.");
         var sectionsPerWindow = GeneratedHighway.WindowLength / GeneratedHighway.SectionLength;
         RecordLaneCounts(0);
         for (var s = 0; s < sectionsPerWindow; s++)

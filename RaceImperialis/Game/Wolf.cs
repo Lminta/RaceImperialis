@@ -53,7 +53,10 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             settings.RenderDistance = GeneratedHighway.MaxRenderDistance;
             settings.FogStartDistance = Math.Min(settings.FogStartDistance, settings.RenderDistance - 1);
         }
-        renderer.PrepareSceneAsync(map.RendererMap, resources: new(character.AddTextures(map.RendererMap.Textures))).GetAwaiter().GetResult();
+        renderer.PrepareSceneAsync(map.RendererMap, resources: new(character.AddTextures(map.RendererMap.Textures))
+        {
+            SkyTextures = HighwayDaylight.SkyTextures
+        }).GetAwaiter().GetResult();
         _scene = new(map, character, DrivingInput ?? input, input, settings, gameplay);
         _scene.SetPaused(initialScreen != MenuScreen.None);
         _hud = new();

@@ -4,6 +4,10 @@ A .NET 10 racing game using SDL3 and SDL GPU. Capital Highway is a generated rou
 
 Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout.
 
+Each run starts in evening, passes through dusk, and continues into night. The sun casts long shadows at dusk. At night, streetlights, tunnel fixtures, and vehicle lights turn on under dim ambient light. The generator reserves a long tunnel ahead when each phase is due and swaps the skybox while the player and camera are deep inside it.
+
+Set `dayCycle.eveningSeconds` and `dayCycle.duskSeconds` in [gameplay-settings.json](RaceImperialis/Content/gameplay-settings.json) to set when each transition becomes due. The defaults are 75 and 55 seconds. `dayCycle.timeScale` multiplies active driving time. Use `2` to halve both timers or `0` to stay in evening. Each new phase starts its timer after the tunnel swap. Pausing stops the clock and restarting returns to evening.
+
 See the [game design document](GAME_DESIGN.md) for the setting, intended gameplay loop, and ideas under consideration.
 
 ## Run on Windows
@@ -49,9 +53,12 @@ dotnet run --project Engine/Tests/EngineConsumer/WolfSlop.EngineConsumer.csproj
 dotnet run --project RaceImperialis/RaceImperialis.csproj -- --smoke-test
 dotnet run --project RaceImperialis/RaceImperialis.csproj -- --smoke-test --gpu=vulkan
 dotnet run --project RaceImperialis/RaceImperialis.csproj -- --highway-smoke-test
+dotnet run --project RaceImperialis/RaceImperialis.csproj -- --day-cycle-smoke-test --gpu=vulkan
 ```
 
 The GPU smoke test opens a real window and exercises highway driving, cameras, column modes, resolution changes, menu pause, same-seed restart, and GPU readback. The extended highway smoke test also checks streaming, traffic, junctions, and scenery. It exits automatically and saves screenshots in `artifacts/native-<driver>/`. Smoke tests automatically use the first non-primary monitor when available. Their windows do not take focus or capture the mouse/keyboard; driving uses synthetic input. Run GPU tests sequentially to avoid competing GPU load. `--display=2` explicitly chooses the second monitor (numbered from 1); `--list-displays` lists monitor names and bounds. `--gpu-debug` enables SDL GPU validation; `--gpu=direct3d12` or `--gpu=vulkan` selects a backend.
+
+The day-cycle smoke test uses short phase timers, drives through both transition tunnels, and saves exterior screenshots for all three phases and an interior screenshot at each swap.
 
 After modifying HLSL, rebuild both shader formats:
 

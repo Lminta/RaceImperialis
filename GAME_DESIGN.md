@@ -47,6 +47,7 @@ Phonk is the sect's liturgical music and a core part of the game's identity. Ble
 | Area | What the repository has today |
 | --- | --- |
 | Drive | Capital Highway, a seeded, streaming road with boulevard, tunnel, and industrial sections, bends, changing widths, ramps, opposing lanes, and roadside obstacles. [GeneratedHighway.cs](RaceImperialis/Game/GeneratedHighway.cs) |
+| Time of day | Each run moves from evening sun through a low dusk sun to night with dim ambient and artificial lights. Each phase uses a separate 4096×2048 city panorama. The sun and moon are reserved for a future independent rendering pass. A long tunnel reserved beyond the loaded road hides the switch. Phase timing is configured in [gameplay-settings.json](RaceImperialis/Content/gameplay-settings.json). |
 | Civilian traffic | Cars run in both directions, adjust their speed, and change lanes. [HighwayTraffic.cs](RaceImperialis/Game/HighwayTraffic.cs), [HighwayTrafficDriver.cs](RaceImperialis/Game/HighwayTrafficDriver.cs) |
 | Engine | The game uses the WolfSlop submodule and its SDL3/SDL GPU provider. [Engine README](Engine/README.md) |
 

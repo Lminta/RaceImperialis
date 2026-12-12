@@ -24,7 +24,8 @@ public static class NativeGame
                     Console.WriteLine($"[DISPLAY] {index + 1}: {SDL.GetDisplayName(displays[index])}, {bounds.W}x{bounds.H} at {bounds.X},{bounds.Y}{(displays[index] == primary ? " (primary)" : "")}");
                 }
                 if (args.Contains("--list-displays")) return 0;
-                var highwaySmoke = args.Contains("--highway-smoke-test");
+                var dayCycleSmoke = args.Contains("--day-cycle-smoke-test");
+                var highwaySmoke = dayCycleSmoke || args.Contains("--highway-smoke-test");
                 var menuSmoke = args.Contains("--smoke-test") && !highwaySmoke;
                 var smoke = highwaySmoke || menuSmoke;
                 var seed = GeneratedHighway.DefaultSeed;
@@ -41,6 +42,7 @@ public static class NativeGame
                 var assets = new DirectoryAssetSource(Path.Combine(AppContext.BaseDirectory, "Content"));
                 var settings = assets.ReadJsonAsync<RendererSettings>("graphics-settings.json").GetAwaiter().GetResult(); settings.Validate();
                 var gameplay = assets.ReadJsonAsync<GameplaySettings>("gameplay-settings.json").GetAwaiter().GetResult(); gameplay.Validate();
+                if (dayCycleSmoke) gameplay = gameplay with { DayCycle = new() { EveningSeconds = 1, DuskSeconds = 1 } };
                 var sound = assets.ReadJsonAsync<SoundSettings>("audio-settings.json").GetAwaiter().GetResult(); sound.Validate();
                 var configDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RaceImperialis");
                 var preferences = new GraphicsPreferences(settings, Path.Combine(configDirectory, "graphics.json"));
@@ -94,6 +96,8 @@ public static class NativeGame
                     var bendCaptured = false;
                     var junctionCaptured = false;
                     var oncomingCaptured = false;
+                    var outdoorPhases = new HashSet<HighwayDayPhase>();
+                    var lastDayPhase = HighwayDayPhase.Evening;
                     var pausedPosition = Vector2.Zero;
                     GameScene? previousRun = null;
                     (Vector2 Origin, Vector2 Size) PresentationBounds()
@@ -178,8 +182,8 @@ public static class NativeGame
                             if (frames == 12) input.Keyboard.Press("KeyV");
                             if (frames == 18)
                                 game.Scene.Player.Look.Update(0, new(-250, 180), game.Scene.Player.Settings);
-                            if (frames == 70) settings.ColumnInterlaceFactor = 2;
-                            if (frames == 240) settings.ColumnInterlaceFactor = 3;
+                            if (!dayCycleSmoke && frames == 70) settings.ColumnInterlaceFactor = 2;
+                            if (!dayCycleSmoke && frames == 240) settings.ColumnInterlaceFactor = 3;
                             var position = game.Scene.Player.Transform.Position;
                             var map = highway.RendererMap;
                             var y = (int)position.Y;
@@ -206,7 +210,7 @@ public static class NativeGame
                             if (captureTunnel || captureTunnelExit || captureBuilding || captureBridge || captureMountain ||
                                 captureBend || captureJunction || captureOncoming)
                                 settings.ColumnInterlaceFactor = 1;
-                            elapsed = 1000f / 60;
+                            elapsed = dayCycleSmoke ? 1000f / 30 : 1000f / 60;
                         }
                         else if (menuSmoke)
                         {
@@ -319,13 +323,45 @@ public static class NativeGame
                             if (captureTunnel || captureTunnelExit || captureBuilding || captureBridge || captureMountain ||
                                 captureBend || captureJunction || captureOncoming)
                                 settings.ColumnInterlaceFactor = columnMode;
-                            if (highway.Revision >= 5 && tunnelCaptured && tunnelExitCaptured && buildingCaptured &&
+                            if (dayCycleSmoke)
+                            {
+                                var position = game.Scene.Player.Transform.Position;
+                                var covered = highway.RendererMap.IsCellCovered((int)position.X, (int)position.Y);
+                                var phase = highway.DayPhase;
+                                var name = phase.ToString().ToLowerInvariant();
+                                if (phase != lastDayPhase)
+                                {
+                                    if (!covered) throw new InvalidOperationException("The day cycle switched in open air.");
+                                    renderer.SaveScreenshot(Path.Combine(smokeArtifacts, $"day-cycle-{name}-tunnel.png"), ui.Bitmap);
+                                    Console.WriteLine($"[DAY CYCLE] Entered {name} at {highway.DistanceAt(position):F0} blocks, inside the tunnel.");
+                                    lastDayPhase = phase;
+                                }
+                                if (!covered && !outdoorPhases.Contains(phase))
+                                {
+                                    var eye = game.Scene.CaptureFrame().Position;
+                                    if (!highway.RendererMap.IsCellCovered((int)eye.X, (int)eye.Y) &&
+                                        !highway.RendererMap.IsCellCovered((int)eye.X, (int)eye.Y - 8))
+                                    {
+                                        renderer.SaveScreenshot(Path.Combine(smokeArtifacts, $"day-cycle-{name}.png"), ui.Bitmap);
+                                        outdoorPhases.Add(phase);
+                                    }
+                                }
+                                if (outdoorPhases.Count == 3)
+                                {
+                                    Console.WriteLine($"PASS: SDL day cycle smoke test, {frames} frames, three skies and two hidden transitions; driver={renderer.Driver}");
+                                    break;
+                                }
+                                if (frames >= 10800)
+                                    throw new InvalidOperationException($"The day cycle smoke test stopped in {phase} at " +
+                                        $"{highway.DistanceAt(position):F0} blocks and {game.Scene.Player.Controller.Speed:F1} blocks per second.");
+                            }
+                            else if (highway.Revision >= 5 && tunnelCaptured && tunnelExitCaptured && buildingCaptured &&
                                 bridgeCaptured && mountainCaptured && junctionCaptured && oncomingCaptured)
                             {
                                 Console.WriteLine($"PASS: SDL generated highway smoke test, {frames} frames, {highway.Revision - 1} window swaps, GPU readback; driver={renderer.Driver}");
                                 break;
                             }
-                            if (frames >= 3600) throw new InvalidOperationException("The highway did not stream through the junction and districts.");
+                            else if (frames >= 3600) throw new InvalidOperationException("The highway did not stream through the junction and districts.");
                         }
                         if (menuSmoke && frames == 501 &&
                             (ReferenceEquals(previousRun, game.Scene) || game.MenuOpen || game.Scene.Paused ||

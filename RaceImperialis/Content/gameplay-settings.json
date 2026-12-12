@@ -1,4 +1,9 @@
 {
+  "dayCycle": {
+    "eveningSeconds": 75,
+    "duskSeconds": 55,
+    "timeScale": 1
+  },
   "cameraShake": {
     "mudAmplitude": 0.004,
     "mudEntryDelay": 0.1,

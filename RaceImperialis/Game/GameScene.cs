@@ -102,6 +102,11 @@ public sealed class GameScene : IScene
             Traffic.Update(Player, deltaMilliseconds, _audioImpacts);
         else
             Player.Update(deltaMilliseconds);
+        if (Map.UpdateDayCycle(_sceneClockSeconds, Player.Controller.Velocity.Y))
+        {
+            var view = Player.Look.View(Player.Transform, Player.Camera.ThirdPerson, Map.RendererMap, Player.Settings);
+            Map.TryCompleteDayTransition(_sceneClockSeconds, Player.Transform.Position, view.Position);
+        }
         _input.ConsumeAction();
     }
 
@@ -136,6 +141,7 @@ public sealed class GameScene : IScene
 
     private Light[] BuildDynamicLights(CarObject playerCar, Vector2 observer)
     {
+        if (!Map.ArtificialLightsOn) return [];
         var lights = new List<Light>(24);
 
         // Player car twin headlights (spotlights with real 2D DDA shadows) and brake/tail glow (point).

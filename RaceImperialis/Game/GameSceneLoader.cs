@@ -16,12 +16,13 @@ public sealed class GameSceneLoader(IAssetSource assets, RendererSettings settin
     public async Task<(GeneratedHighway Map, ICharacterAppearance Character)> LoadHighwayAsync(int seed,
         CancellationToken cancellationToken = default)
     {
-        var map = await GeneratedHighway.LoadAsync(assets, settings, seed, cancellationToken);
+        var runSettings = gameplay ?? new();
+        var map = await GeneratedHighway.LoadAsync(assets, settings, seed, runSettings.DayCycle, cancellationToken);
         var character = await assets.ReadJsonAsync<SpriteDefinition>("objects/highway/sprite-capital-car.json", cancellationToken)
             ?? throw new InvalidDataException("Player character definition is empty.");
         var elevated = await assets.ReadJsonAsync<SpriteDefinition>("objects/highway/sprite-capital-car-elevated.json", cancellationToken)
             ?? throw new InvalidDataException("Elevated player car definition is empty.");
-        var playerSettings = (gameplay ?? new()).Car;
+        var playerSettings = runSettings.Car;
         var trafficSettings = HighwayTraffic.CreateCarSettings(playerSettings);
         var traffic = await Task.WhenAll(TrafficModels.Select(async model =>
         {

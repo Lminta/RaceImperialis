@@ -18,6 +18,7 @@ public sealed class GeneratedHighway : IMap
     private const float OpposingHalfWidth = LaneWidth;
     private const int StartOffset = 16;
     private const int SectionsPerGroup = 12;
+    private const int TransitionTunnelSections = WindowLength / SectionLength;
     private const int ExitSlot = 8, SplitSlot = 9, EntrySlot = 11;
     private const float RampHalfWidth = LaneWidth / 2;
     private const float RoadCenter = WindowWidth / 2f;
@@ -72,6 +73,28 @@ public sealed class GeneratedHighway : IMap
 
     internal enum TunnelStyle { Building, Bridge, Mountain }
 
+    private readonly record struct TransitionTunnel(long FirstSection)
+    {
+        public long EndSection => FirstSection + TransitionTunnelSections;
+        public bool Contains(long section) => section >= FirstSection && section < EndSection;
+    }
+
+    private readonly record struct SectionScenery(District District, TunnelStyle Style, TransitionTunnel? Transition = null)
+    {
+        public bool IsCovered(int row) => District == District.Tunnel &&
+            (Style != TunnelStyle.Bridge || row is (>= 6 and <= 15) or (>= 30 and <= 39));
+
+        public bool IsPortal(long section, int row)
+        {
+            if (Transition is { } tunnel)
+                return row == 0 && section == tunnel.FirstSection ||
+                       row == SectionLength - 1 && section == tunnel.EndSection - 1;
+            return District == District.Tunnel && (Style == TunnelStyle.Bridge
+                ? row is 6 or 15 or 30 or 39
+                : row == 0 || row == SectionLength - 1);
+        }
+    }
+
     internal readonly record struct RoadCrossSection(float Center, float NominalHalfWidth, float WidthScale)
     {
         // A row cuts across a bend at an angle. Widen its X span to preserve the width across the road.
@@ -108,6 +131,7 @@ public sealed class GeneratedHighway : IMap
     {
         private readonly SortedList<long, int> _forwardSeeds = new() { [0] = initialSeed };
         private readonly SortedList<long, int> _backwardSeeds = new() { [0] = initialSeed };
+        private readonly List<TransitionTunnel> _transitionTunnels = [];
         private long _lastForwardSplit;
         private long _lastBackwardSplit;
 
@@ -118,6 +142,34 @@ public sealed class GeneratedHighway : IMap
             for (var index = seeds.Count - 1; index > 0; index--)
                 if (seeds.Keys[index] <= distance) return seeds.Values[index];
             return seeds.Values[0];
+        }
+
+        public SectionScenery SceneryAt(int seed, long section)
+        {
+            foreach (var tunnel in _transitionTunnels)
+                if (tunnel.Contains(section)) return new(District.Tunnel, TunnelStyle.Mountain, tunnel);
+
+            var district = GetDistrict(seed, section);
+            return new(district, district == District.Tunnel ? GetTunnelStyle(seed, section) : default);
+        }
+
+        public TransitionTunnel ReserveTransitionTunnel(long firstWindowSection, int direction)
+        {
+            // Only reserve stretches outside the loaded window, and leave interchanges intact.
+            var next = firstWindowSection + direction * TransitionTunnelSections;
+            for (var start = next; ; start += direction)
+            {
+                if (!Enumerable.Range(0, TransitionTunnelSections).All(offset =>
+                {
+                    var section = start + offset;
+                    return section != 0 && GetRampSection(SeedAt(section), section) == null &&
+                        !_transitionTunnels.Exists(tunnel => tunnel.Contains(section));
+                })) continue;
+
+                var tunnel = new TransitionTunnel(start);
+                _transitionTunnels.Add(tunnel);
+                return tunnel;
+            }
         }
 
         public void ObserveChoice(Vector2 position, long firstSection, long windowShift)
@@ -148,37 +200,24 @@ public sealed class GeneratedHighway : IMap
         }
     }
 
-    public static SceneLighting HighwayLighting { get; } = new(
-        new AmbientLight(
-            Color: new(0.70f, 0.74f, 0.82f),
-            Intensity: 0.46f,
-            IndoorColor: new(0.53f, 0.52f, 0.49f),
-            IndoorIntensity: 0.32f),
-        new DirectionalLight(
-            Direction: Vector3.Normalize(new(-0.56f, 0.38f, -0.73f)),
-            Color: new(0.94f, 0.89f, 0.84f),
-            Intensity: 0.66f,
-            CastShadows: true,
-            SkyVisibleOnly: true))
-    {
-        SpecularIntensity = 0.04f,
-        SpecularPower = 24f
-    };
-
     private readonly HighwayRoute _route;
     private readonly TileMap _map;
+    private readonly DayCycleSettings _dayCycle;
     private readonly TextureCatalog _textures;
     private readonly uint _portalLintelMaterial;
     private readonly uint _buildingFacadeMaterial;
     private readonly uint _bridgeDeckMaterial;
     private readonly uint _mountainRockMaterial;
     private readonly List<(long Section, Vector3 Position)> _barricadeBeacons = [];
+    private TransitionTunnel? _pendingTransition;
+    private double _phaseStartedAt;
 
-    private GeneratedHighway(int seed, HighwayRoute route, TileMap map)
+    private GeneratedHighway(int seed, HighwayRoute route, TileMap map, DayCycleSettings dayCycle)
     {
         Seed = seed;
         _route = route;
         _map = map;
+        _dayCycle = dayCycle;
         _textures = map.FullTextures;
         _portalLintelMaterial = map.GetMaterialIndex(PortalLintelWall);
         _buildingFacadeMaterial = map.GetMaterialIndex(BuildingFacadeWall);
@@ -189,6 +228,8 @@ public sealed class GeneratedHighway : IMap
 
     public int Seed { get; }
     public long FirstSection { get; private set; } = InitialSection;
+    internal HighwayDayPhase DayPhase { get; private set; }
+    internal bool ArtificialLightsOn => DayPhase == HighwayDayPhase.Night;
     internal IReadOnlyList<(long Section, Vector3 Position)> BarricadeBeacons => _barricadeBeacons;
     public ActorStartDefinition Spawn { get; } = new()
     {
@@ -238,15 +279,20 @@ public sealed class GeneratedHighway : IMap
     internal RoadCrossSection TrafficRoadAt(float y, int direction, bool usesRamp) =>
         direction > 0 ? RoadAt(y) : (usesRamp ? OpposingRampAt(y) : null) ?? OpposingRoadAt(y);
 
-    internal (int Lane, int Row, int ObjectId)? ObstacleAt(long section) => GetObstacle(_route.SeedAt(section), section);
+    internal (int Lane, int Row, int ObjectId)? ObstacleAt(long section)
+    {
+        var seed = _route.SeedAt(section);
+        return GetObstacle(seed, section, _route.SceneryAt(seed, section));
+    }
 
     internal TunnelStyle? TunnelStyleAt(long section)
     {
         var seed = _route.SeedAt(section);
-        return GetDistrict(seed, section) == District.Tunnel ? GetTunnelStyle(seed, section) : null;
+        var scenery = _route.SceneryAt(seed, section);
+        return scenery.District == District.Tunnel ? scenery.Style : null;
     }
 
-    internal static async Task<GeneratedHighway> LoadAsync(IAssetSource assets, RendererSettings settings, int seed,
+    internal static async Task<GeneratedHighway> LoadAsync(IAssetSource assets, RendererSettings settings, int seed, DayCycleSettings dayCycle,
         CancellationToken cancellationToken)
     {
         const string objectDirectory = "../objects/highway/";
@@ -319,13 +365,14 @@ public sealed class GeneratedHighway : IMap
                 [GantrySignSprite] = objectDirectory + "sprite-gantry-sign.json"
             },
             WorldMap = BuildWindow(route, InitialSection),
-            Sky = new() { Texture = "textures/skyboxes/capital-city.jpg" },
+            Sky = HighwayDaylight.For(HighwayDayPhase.Evening).Sky,
             Music = new() { Tracks = ["music/alex-morgan-phonk-aggressive-drift-night-573644.mp3"] }
         };
         // Load objects for later windows as well. The opening window uses every texture, including both obstacle styles.
         var palette = definition with { WorldMap = [definition.Objects.Keys.ToArray()] };
         var objects = await MapObjectLoader.LoadAsync(assets, "maps/generated-highway.json", palette, cancellationToken);
-        var highway = new GeneratedHighway(seed, route, new TileMap(definition, objects, settings.MaxMapWidth, settings.MaxMapHeight));
+        dayCycle.Validate();
+        var highway = new GeneratedHighway(seed, route, new TileMap(definition, objects, settings.MaxMapWidth, settings.MaxMapHeight), dayCycle);
         highway.Spawn.Validate();
         if (!highway.NavigationMap.IsWalkable((int)highway.Spawn.X, (int)highway.Spawn.Y))
             throw new InvalidDataException("Highway spawn must be on the road.");
@@ -345,6 +392,29 @@ public sealed class GeneratedHighway : IMap
         FirstSection = nextSection;
         position.Y -= count * SectionLength;
         return true;
+    }
+
+    internal bool UpdateDayCycle(double drivingSeconds, float travelY)
+    {
+        if (DayPhase == HighwayDayPhase.Night || _dayCycle.TimeScale == 0) return false;
+        var duration = DayPhase == HighwayDayPhase.Evening ? _dayCycle.EveningSeconds : _dayCycle.DuskSeconds;
+        if (_pendingTransition == null && (drivingSeconds - _phaseStartedAt) * _dayCycle.TimeScale >= duration)
+            _pendingTransition = _route.ReserveTransitionTunnel(FirstSection, travelY < 0 ? -1 : 1);
+
+        // Both portals are outside the loaded map at the swap, even with a wide or rear-facing camera.
+        return _pendingTransition is { } tunnel && tunnel.FirstSection == FirstSection;
+    }
+
+    internal void TryCompleteDayTransition(double drivingSeconds, Vector2 player, Vector2 camera)
+    {
+        if (_pendingTransition is not { } tunnel || tunnel.FirstSection != FirstSection ||
+            !RendererMap.IsCellCovered((int)MathF.Floor(player.X), (int)MathF.Floor(player.Y)) ||
+            !RendererMap.IsCellCovered((int)MathF.Floor(camera.X), (int)MathF.Floor(camera.Y))) return;
+
+        DayPhase = DayPhase == HighwayDayPhase.Evening ? HighwayDayPhase.Dusk : HighwayDayPhase.Night;
+        _phaseStartedAt = drivingSeconds;
+        _pendingTransition = null;
+        RendererMap = PrepareRenderMap(FirstSection);
     }
 
     private RenderMap PrepareRenderMap(long firstSection)
@@ -367,16 +437,21 @@ public sealed class GeneratedHighway : IMap
             if (GetOpposingRampSection(seed, section)?.Sample(fraction) is { } otherRamp)
                 opposingRamps[y] = new(otherRamp.Center, otherRamp.NominalHalfWidth);
         }
-        var lights = BuildWindowLights(firstSection);
+        var daylight = HighwayDaylight.For(DayPhase);
+        var sealedTunnel = _route.SceneryAt(_route.SeedAt(firstSection), firstSection).Transition is { } tunnel &&
+            tunnel.FirstSection == firstSection;
+        var lights = ArtificialLightsOn ? BuildWindowLights(firstSection) : [];
         var upperCells = BuildUpperCells(firstSection);
-        var sprites = _map.RendererMap.Sprites.Concat(BuildGantrySigns(firstSection, samples, opposing)).ToArray();
+        var sprites = _map.RendererMap.Sprites.Concat(BuildGantrySigns(firstSection, samples, opposing));
+        if (!ArtificialLightsOn) sprites = sprites.Select(sprite => sprite with { Emissive = 0 });
         return _map.RendererMap with
         {
             Textures = _textures,
-            Sprites = Array.AsReadOnly(sprites),
+            Sprites = Array.AsReadOnly(sprites.ToArray()),
             UpperCells = Array.AsReadOnly(upperCells),
-            FogColor = new(0.24f, 0.24f, 0.26f),
-            Lighting = HighwayLighting,
+            Sky = daylight.Sky,
+            FogColor = sealedTunnel ? new(.105f, .108f, .115f) : daylight.Fog,
+            Lighting = sealedTunnel ? daylight.Lighting with { SkyBrightness = 0 } : daylight.Lighting,
             Lights = Array.AsReadOnly(lights),
             RoadMarkings = Array.AsReadOnly(samples),
             RampMarkings = Array.AsReadOnly(ramps),
@@ -393,7 +468,7 @@ public sealed class GeneratedHighway : IMap
             var section = firstSection + offset / SectionLength;
             var seed = _route.SeedAt(section);
             if (GetRampSection(seed, section) != null ||
-                !HasBoulevardArch(GetDistrict(seed, section), section, Mix(seed, section))) continue;
+                !HasBoulevardArch(_route.SceneryAt(seed, section).District, section, Mix(seed, section))) continue;
 
             var front = offset + ArchFrontRow(section);
             var rear = front + 2;
@@ -418,12 +493,12 @@ public sealed class GeneratedHighway : IMap
         {
             var section = firstSection + offset / SectionLength;
             var seed = _route.SeedAt(section);
-            var district = GetDistrict(seed, section);
+            var scenery = _route.SceneryAt(seed, section);
+            var (district, style, transition) = scenery;
             var decoration = Mix(seed, section);
             var hasArch = GetRampSection(seed, section) == null && HasBoulevardArch(district, section, decoration);
             if (district != District.Tunnel && !hasArch) continue;
 
-            var style = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
             var roadSection = GetRoadSection(seed, section);
             var opposingSection = GetOpposingSection(seed, section);
             for (var row = 0; row < SectionLength; row++)
@@ -431,7 +506,7 @@ public sealed class GeneratedHighway : IMap
                 var y = offset + row;
                 if (y <= 0 || y >= WindowLength - 1) continue;
                 var isArch = hasArch && IsArchRow(section, row);
-                if (!isArch && !IsCoveredRow(district, style, row)) continue;
+                if (!isArch && !scenery.IsCovered(row)) continue;
 
                 var fraction = (row + .5f) / SectionLength;
                 var road = roadSection.Sample(fraction);
@@ -531,7 +606,11 @@ public sealed class GeneratedHighway : IMap
                         }
                         case TunnelStyle.Mountain:
                         {
-                            if (distFromEnd == 0)
+                            if (transition != null && !scenery.IsPortal(section, row))
+                            {
+                                upper[idx] = new(1f, outsideDist <= 4 ? 4.2f : 5.6f, _mountainRockMaterial, 3.6f);
+                            }
+                            else if (scenery.IsPortal(section, row))
                             {
                                 if (outsideDist == 0)
                                     upper[idx] = new(1f, 2.28f, _portalLintelMaterial, 0f);
@@ -581,10 +660,10 @@ public sealed class GeneratedHighway : IMap
         {
             var section = firstSection + offset / SectionLength;
             var seed = _route.SeedAt(section);
-            var district = GetDistrict(seed, section);
+            var scenery = _route.SceneryAt(seed, section);
+            var (district, tunnelStyle, _) = scenery;
             var decoration = Mix(seed, section);
             var hasArch = GetRampSection(seed, section) == null && HasBoulevardArch(district, section, decoration);
-            var tunnelStyle = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
             var roadSection = GetRoadSection(seed, section);
             var opposingSection = GetOpposingSection(seed, section);
             for (var row = 0; row < SectionLength; row++)
@@ -667,7 +746,7 @@ public sealed class GeneratedHighway : IMap
                         falloffRadius: 2.2f));
                 }
 
-                if (district == District.Tunnel && IsCoveredRow(district, tunnelStyle, row))
+                if (scenery.IsCovered(row))
                 {
                     var ceilingZ = tunnelStyle switch
                     {
@@ -739,13 +818,13 @@ public sealed class GeneratedHighway : IMap
         {
             var section = firstSection + offset / SectionLength;
             var seed = route.SeedAt(section);
-            var district = GetDistrict(seed, section);
-            var tunnelStyle = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
+            var scenery = route.SceneryAt(seed, section);
+            var (district, tunnelStyle, _) = scenery;
             var roadSection = GetRoadSection(seed, section);
             var rampSection = GetRampSection(seed, section);
             var opposingSection = GetOpposingSection(seed, section);
             var opposingRampSection = GetOpposingRampSection(seed, section);
-            var obstacle = GetObstacle(seed, section);
+            var obstacle = GetObstacle(seed, section, scenery);
             var decoration = Mix(seed, section);
             var hasArch = rampSection == null && HasBoulevardArch(district, section, decoration);
             var archFrontRow = ArchFrontRow(section);
@@ -789,14 +868,14 @@ public sealed class GeneratedHighway : IMap
                 var opposingEdge = opposing.Center + opposing.HalfWidth;
                 var medianWidth = mainEdge - opposingEdge;
                 var medianTile = (int)MathF.Floor((mainEdge + opposingEdge) / 2);
-                var covered = IsCoveredRow(district, tunnelStyle, row);
+                var covered = scenery.IsCovered(row);
                 var isArch = hasArch && IsArchRow(section, row);
                 var elevated = covered && tunnelStyle != TunnelStyle.Mountain;
                 var roadId = covered ? (elevated ? UnderpassRoad : TunnelRoad) : isArch ? UnderpassRoad : Road;
                 var shoulderId = covered ? (elevated ? UnderpassShoulder : TunnelShoulder) : isArch ? UnderpassShoulder : Shoulder;
                 var pillar = district == District.Boulevard && row is 10 or 34 ? Obelisk
                     : row % 12 == 3 + lanternOffset ? Lantern : 0;
-                var portal = IsPortalRow(district, tunnelStyle, row);
+                var portal = scenery.IsPortal(section, row);
                 var wall = covered ? (portal ? PortalWall : TunnelWall)
                     : isArch ? PortalWall
                     : district == District.Industrial ? IndustrialWall : StoneWall;
@@ -1048,7 +1127,7 @@ public sealed class GeneratedHighway : IMap
         return new(road.StartCenter - start, road.EndCenter - end, RampHalfWidth, RampHalfWidth);
     }
 
-    private static (int Lane, int Row, int ObjectId)? GetObstacle(int seed, long section)
+    private static (int Lane, int Row, int ObjectId)? GetObstacle(int seed, long section, SectionScenery scenery)
     {
         if (section < 0) return null;
         var choice = Mix(seed, ~section);
@@ -1060,11 +1139,8 @@ public sealed class GeneratedHighway : IMap
         if (slot is not (1 or 3 or 6) || slot == 1 && section != 2 && (choice & 4) == 0) return null;
         var crate = section == 2 || (choice & 8) != 0;
         var obstacleRow = 22 + (int)((choice >> 8) % 5);
-        var district = GetDistrict(seed, section);
-        var style = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
-        var covered = IsCoveredRow(district, style, obstacleRow);
-        var objectId = covered
-            ? (style == TunnelStyle.Mountain
+        var objectId = scenery.IsCovered(obstacleRow)
+            ? (scenery.Style == TunnelStyle.Mountain
                 ? (crate ? TunnelRoadCrate : TunnelBarricade)
                 : (crate ? UnderpassRoadCrate : UnderpassBarricade))
             : (crate ? RoadCrate : Barricade);
@@ -1103,14 +1179,6 @@ public sealed class GeneratedHighway : IMap
         var start = (int)(Mix(seed, cycle ^ 0x517cc1b7L) % 3);
         return (TunnelStyle)((start + indexInCycle) % 3);
     }
-
-    private static bool IsCoveredRow(District district, TunnelStyle style, int row) =>
-        district == District.Tunnel && (style != TunnelStyle.Bridge || row is (>= 6 and <= 15) or (>= 30 and <= 39));
-
-    private static bool IsPortalRow(District district, TunnelStyle style, int row) =>
-        district == District.Tunnel && (style == TunnelStyle.Bridge
-            ? row is 6 or 15 or 30 or 39
-            : row == 0 || row == SectionLength - 1);
 
     private static bool HasBoulevardArch(District district, long section, ulong decoration) =>
         district == District.Boulevard &&
