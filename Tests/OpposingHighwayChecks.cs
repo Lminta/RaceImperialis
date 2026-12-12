@@ -52,6 +52,23 @@ internal static class OpposingHighwayChecks
                 direct.OpposingRoadAt(roadY + row) != andRamp.OpposingRoadAt(roadY + row)),
             "Taking the opposing ramp did not choose a different opposing road beyond the junction.");
 
+        var turnaround = (await loader.LoadHighwayAsync(seed)).Map;
+        var startSection = turnaround.FirstSection;
+        var startLayout = turnaround.WorldMap;
+        MoveTo(27);
+        var northLayout = turnaround.WorldMap;
+        MoveTo(startSection);
+        Check(startLayout.Zip(turnaround.WorldMap).Any(pair => !pair.First.SequenceEqual(pair.Second)),
+            "Turning south did not generate fresh road beyond the retained sections.");
+
+        var southernStyles = new HashSet<GeneratedHighway.TunnelStyle>();
+        MoveTo(-36, southernStyles);
+        Check(southernStyles.SetEquals(Enum.GetValues<GeneratedHighway.TunnelStyle>()),
+            "Driving south from the start did not generate all tunnel styles.");
+        MoveTo(27);
+        Check(northLayout.Zip(turnaround.WorldMap).Any(pair => !pair.First.SequenceEqual(pair.Second)),
+            "Turning back north did not generate fresh road beyond the retained sections.");
+
         // Drive an actual southbound NPC through its ramp, including the reverse window rebase.
         var npcMap = (await loader.LoadHighwayAsync(seed)).Map;
         for (var section = 1; section <= 13; section++)
@@ -101,5 +118,31 @@ internal static class OpposingHighwayChecks
             }
         }
         throw new Exception("The southbound NPC did not complete the opposing ramp.");
+
+        void MoveTo(long target, HashSet<GeneratedHighway.TunnelStyle>? tunnelStyles = null)
+        {
+            var direction = target.CompareTo(turnaround.FirstSection);
+            const int length = GeneratedHighway.SectionLength;
+            const int shared = GeneratedHighway.WindowLength - length - 2;
+            while (turnaround.FirstSection != target)
+            {
+                var layout = turnaround.WorldMap;
+                var oldFirst = turnaround.FirstSection;
+                var y = direction > 0 ? 194f : 126f;
+                var road = direction > 0 ? turnaround.RoadAt(y) : turnaround.OpposingRoadAt(y);
+                var position = new Vector2(road.Center, y);
+                var distance = turnaround.DistanceAt(position);
+                Check(turnaround.TryAdvance(ref position) && turnaround.FirstSection == oldFirst + direction &&
+                      turnaround.DistanceAt(position) == distance,
+                    "Turning around broke streaming or moved the car in world space.");
+                var oldOffset = direction > 0 ? length : 0;
+                var newOffset = direction > 0 ? 0 : length;
+                Check(layout.Zip(turnaround.WorldMap).All(pair => pair.First.AsSpan(oldOffset + 1, shared)
+                        .SequenceEqual(pair.Second.AsSpan(newOffset + 1, shared))),
+                    "Streaming after a turn changed sections still in the road buffer.");
+                if (tunnelStyles != null && turnaround.TunnelStyleAt(turnaround.FirstSection) is { } style)
+                    tunnelStyles.Add(style);
+            }
+        }
     }
 }

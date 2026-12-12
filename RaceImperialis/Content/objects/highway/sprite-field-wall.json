@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3095,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3072,
+  "texture": "textures/highway/districts/field-wall.png",
+  "textureLayer": 136,
+  "planeAxis": "x"
+}

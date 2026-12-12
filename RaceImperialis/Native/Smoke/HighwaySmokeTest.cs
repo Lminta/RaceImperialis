@@ -7,17 +7,16 @@ using WolfSlop.Engine.Sdl.UI;
 internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer ui, SdlInput input, HighwaySmokeDriver driver,
     RendererSettings settings, bool checkDayCycle) : NativeSmokeTest(renderer, ui)
 {
-    private const int HighwayFrameLimit = 3600;
-    private const int DayCycleFrameLimit = 10800;
-    private const int SceneryCaptureCount = 8;
+    private const int FrameLimit = 10800;
+    private const int SceneryCaptureCount = 11;
 
     private readonly HashSet<string> _captured = [];
     private readonly List<string> _pending = [];
     private readonly HashSet<HighwayDayPhase> _outdoorPhases = [];
-    private HighwayDayPhase _lastDayPhase = HighwayDayPhase.Evening;
+    private HighwayDayPhase _lastDayPhase = HighwayDayPhase.Day;
     private int _columns;
 
-    public override float FrameMilliseconds => checkDayCycle ? 1000f / 30 : base.FrameMilliseconds;
+    public override float FrameMilliseconds => 1000f / 30;
 
     public override void BeforeFrame(Wolf game, int frames)
     {
@@ -45,6 +44,8 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
         Queue("junction", highway.RampAt(ahead) is { } ramp && MathF.Abs(ramp.Center - highway.RoadAt(ahead).Center) > 13);
         Queue("oncoming", frames > 18 && scene.Traffic!.Vehicles.Any(vehicle =>
             vehicle.Driver.DirectionSign < 0 && vehicle.Car.Transform.Position.Y - position.Y is > 4 and < 9));
+        if (frames > 19 && currentSection != 0 && !covered && row is >= 8 and <= 14)
+            Queue(highway.DistrictAt(position.Y).ToString().ToLowerInvariant(), true);
         _columns = settings.ColumnInterlaceFactor;
         if (_pending.Count > 0) settings.ColumnInterlaceFactor = 1;
     }
@@ -78,8 +79,9 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
             Console.WriteLine($"PASS: SDL generated highway smoke test, {frames} frames, {scene.Map.Revision - 1} window swaps, GPU readback (driver {Driver}).");
             return true;
         }
-        if (frames >= HighwayFrameLimit)
-            throw new InvalidOperationException("The highway did not stream through the junction and districts.");
+        if (frames >= FrameLimit)
+            throw new InvalidOperationException($"The highway smoke test stopped in {scene.Map.District} at " +
+                $"{scene.Map.DistanceAt(scene.PlayerPose.Position):F0} blocks with {_captured.Count} of {SceneryCaptureCount} scenery captures.");
         return false;
     }
 
@@ -111,12 +113,13 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
                 _outdoorPhases.Add(phase);
             }
         }
-        if (_outdoorPhases.Count == 3)
+        if (_outdoorPhases.Count == Enum.GetValues<HighwayDayPhase>().Length)
         {
-            Console.WriteLine($"PASS: SDL day cycle smoke test, {frames} frames, three skies and two hidden transitions (driver {Driver}).");
+            Console.WriteLine($"PASS: SDL day cycle smoke test, {frames} frames, {_outdoorPhases.Count} skies and " +
+                $"{_outdoorPhases.Count - 1} hidden transitions (driver {Driver}).");
             return true;
         }
-        if (frames >= DayCycleFrameLimit)
+        if (frames >= FrameLimit)
             throw new InvalidOperationException($"The day cycle smoke test stopped in {phase} at " +
                 $"{highway.DistanceAt(position):F0} blocks and {scene.Player.Controller.Speed:F1} blocks per second.");
         return false;

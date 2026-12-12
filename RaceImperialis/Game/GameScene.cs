@@ -122,6 +122,7 @@ public sealed class GameScene : IScene
         // Positive yaw turns left in world coordinates. Positive screen rotation pushes the pendant left.
         var rightwardAcceleration = -controller.SignedSpeed * controller.AngularVelocity;
         _pendant.Update(rightwardAcceleration, milliseconds / 1000);
+        Map.UpdateDistrict(Player.Transform.Position.Y);
         if (Map.UpdateDayCycle(_drivingSeconds, Player.Controller.Velocity.Y))
         {
             var view = CaptureCameraView(Map.RendererMap);

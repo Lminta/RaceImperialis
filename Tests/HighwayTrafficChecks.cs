@@ -68,7 +68,7 @@ internal static class HighwayTrafficChecks
         ];
         Check(firstFrame.Traffic.Count == initial.Length &&
                 firstFrame.Traffic.Select(sprite => palette.Layers[sprite.TextureLayer]).ToHashSet()
-                    .SetEquals(trafficTextures) &&
+                    .SetEquals(new[] { trafficTextures[1], trafficTextures[2] }) &&
                 trafficTextures.All(texture => File.Exists(Path.Combine(root, "RaceImperialis", "Content", texture))) &&
                 firstFrame.Traffic.All(sprite => sprite.Atlas is { Directions: 16, Frames.Length: 16 } atlas &&
                     Enumerable.Range(0, atlas.Directions).All(view => palette.Layers.TryGetValue(sprite.TextureLayer + (uint)view, out var path) &&
@@ -80,7 +80,7 @@ internal static class HighwayTrafficChecks
                         var renderedAspect = sprite.ViewWidth(view) / sprite.Scale.Y;
                         return MathF.Abs(renderedAspect - expectedAspect) < 0.001f;
                     })),
-            "The traffic vehicles need three body styles with 16 undistorted texture views each.");
+            "Residential traffic should use sedans and hatchbacks with undistorted 16-view sprites.");
         var trafficAppearance = (HighwayCarAppearance)scene.Character;
         foreach (var vehicle in scene.Traffic.Vehicles.Take(3))
         {
@@ -379,7 +379,7 @@ internal static class HighwayTrafficChecks
         Check(honkedAt.Driver.TargetLane != travelLane &&
               yielding.CaptureAudioFrame(hornFrame, true, FrameTime / 1000).HornPosition == yielding.PlayerPose.Position &&
               hornFrame.DynamicLights.Count(light => light is { Kind: LightKind.Spot, CastShadows: true, Range: > 28 }) == 2,
-            "F should make a civilian yield and trigger a horn sound and two high beams, even in evening.");
+            "F should make a civilian yield and trigger a horn sound and two high beams in daylight.");
         yielding.Update(FrameTime);
         Check(yielding.CaptureAudioFrame(yielding.CaptureFrame(), true, FrameTime / 1000).HornPosition == null,
             "Holding F should play a single horn sound.");

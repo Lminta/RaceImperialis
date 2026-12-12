@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3087,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3096,
+  "impactMaterial": "metal",
+  "textures": {
+    "north": "textures/highway/districts/foundry-panel.png",
+    "east": "textures/highway/districts/foundry-panel.png",
+    "south": "textures/highway/districts/foundry-panel.png",
+    "west": "textures/highway/districts/foundry-panel.png"
+  }
+}

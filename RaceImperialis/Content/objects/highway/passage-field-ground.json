@@ -1,0 +1,9 @@
+{
+  "type": "passage",
+  "id": 3072,
+  "raycastTransparent": true,
+  "collides": true,
+  "surface": "mud",
+  "floorTexture": "textures/highway/districts/grain-soil.png",
+  "ceilingMode": "sky"
+}

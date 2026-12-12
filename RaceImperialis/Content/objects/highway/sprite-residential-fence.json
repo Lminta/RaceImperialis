@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3080,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3071,
+  "texture": "textures/highway/districts/residential-fence.png",
+  "textureLayer": 129,
+  "planeAxis": "x"
+}

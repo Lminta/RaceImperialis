@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3089,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3072,
+  "texture": "textures/highway/districts/granary.png",
+  "textureLayer": 133,
+  "planeAxis": "x"
+}

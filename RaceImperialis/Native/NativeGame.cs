@@ -56,7 +56,7 @@ public static class NativeGame
         var gameplay = assets.ReadJsonAsync<GameplaySettings>("gameplay-settings.json").GetAwaiter().GetResult();
         gameplay.Validate();
         if (dayCycleSmoke)
-            gameplay = gameplay with { DayCycle = new() { EveningSeconds = 1, DuskSeconds = 1 } };
+            gameplay = gameplay with { DayCycle = new() { DaySeconds = 1, EveningSeconds = 1, DuskSeconds = 1 } };
         var sound = assets.ReadJsonAsync<SoundSettings>("audio-settings.json").GetAwaiter().GetResult();
         sound.Validate();
         var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RaceImperialis");

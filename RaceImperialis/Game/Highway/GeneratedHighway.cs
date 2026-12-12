@@ -59,12 +59,13 @@ public sealed class GeneratedHighway : IMap
         _window = window;
         _dayCycle = new(dayCycle);
         _presentation = new(map, window);
-        RendererMap = _presentation.Render(DayPhase);
+        RendererMap = _presentation.Render(DayPhase, District);
     }
 
     public int Seed { get; }
     public long FirstSection => _window.FirstSection;
     internal HighwayDayPhase DayPhase => _dayCycle.Phase;
+    internal HighwayDistrict District { get; private set; } = HighwayDistrict.Residential;
     internal bool ArtificialLightsOn => DayPhase == HighwayDayPhase.Night;
     internal bool VehicleRunningLightsOn => DayPhase is HighwayDayPhase.Dusk or HighwayDayPhase.Night;
     internal IReadOnlyList<(long Section, Vector3 Position)> BarricadeBeacons => _presentation.BarricadeBeacons;
@@ -135,7 +136,17 @@ public sealed class GeneratedHighway : IMap
     internal TunnelStyle? TunnelStyleAt(long section)
     {
         var scenery = SectionAt(section).Scenery;
-        return scenery.District == District.Tunnel ? scenery.Style : null;
+        return scenery.Kind == SceneryKind.Tunnel ? scenery.Style : null;
+    }
+
+    internal HighwayDistrict DistrictAt(float localY) => SectionAt(localY).Section.Environment;
+
+    internal void UpdateDistrict(float localY)
+    {
+        var district = DistrictAt(localY);
+        if (district == District) return;
+        District = district;
+        RendererMap = _presentation.Render(DayPhase, District);
     }
 
     internal static async Task<GeneratedHighway> LoadAsync(IAssetSource assets, RendererSettings settings, int seed,
@@ -144,7 +155,7 @@ public sealed class GeneratedHighway : IMap
         dayCycle.Validate();
         var definition = await assets.ReadJsonAsync<MapDefinition>(MapPath, cancellationToken) with
         {
-            Sky = HighwayDaylight.For(HighwayDayPhase.Evening).Sky
+            Sky = HighwayDaylight.For(HighwayDayPhase.Day).Sky
         };
         if (definition.Objects is not { Count: > 0 })
             throw new InvalidDataException("The highway map needs an object palette.");
@@ -156,6 +167,7 @@ public sealed class GeneratedHighway : IMap
             throw new InvalidDataException("The highway palette needs a gantry sign sprite.");
 
         var route = new HighwayRoute(seed);
+        route.RetainWindow(InitialSection, 0);
         var window = new HighwayWindow(route, InitialSection);
         var map = new TileMap(definition with { WorldMap = window.Tiles }, objects, settings.MaxMapWidth, settings.MaxMapHeight);
         var highway = new GeneratedHighway(seed, route, map, window, dayCycle);
@@ -173,10 +185,11 @@ public sealed class GeneratedHighway : IMap
             : -(long)((RetreatAt - position.Y) / SectionLength) - 1;
         var nextSection = checked(FirstSection + count);
         _route.ObserveChoice(position, FirstSection, count);
+        _route.RetainWindow(nextSection, count);
         var window = new HighwayWindow(_route, nextSection);
         _map.ReplaceMap(window.Tiles);
         _presentation = new(_map, window);
-        RendererMap = _presentation.Render(DayPhase);
+        RendererMap = _presentation.Render(DayPhase, District);
         _window = window;
         position.Y -= count * SectionLength;
         return true;
@@ -190,7 +203,7 @@ public sealed class GeneratedHighway : IMap
         if (_dayCycle.CanTransition(FirstSection) && IsCovered(player) && IsCovered(camera))
         {
             _dayCycle.Complete(drivingSeconds);
-            RendererMap = _presentation.Render(DayPhase);
+            RendererMap = _presentation.Render(DayPhase, District);
         }
     }
 

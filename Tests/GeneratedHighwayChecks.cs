@@ -132,7 +132,7 @@ internal static class GeneratedHighwayChecks
             "Generated highway lighting did not configure ambient, indoor ambient, and shadow-casting directional sun.");
         Check(map.RendererMap.Lights.Count == 0 && scene.CaptureFrame().DynamicLights.Count == 0 &&
               map.RendererMap.Sprites.All(sprite => sprite.Emissive == 0),
-            "An evening start should have the street lights, vehicle lights and emissive fixtures off.");
+            "A daytime start should have the street lights, vehicle lights and emissive fixtures off.");
         var sectionsPerWindow = GeneratedHighway.WindowLength / GeneratedHighway.SectionLength;
         RecordLaneCounts(0);
         for (var s = 0; s < sectionsPerWindow; s++)
@@ -227,6 +227,7 @@ internal static class GeneratedHighwayChecks
             "Restarting the same seed did not restore the initial highway window and distance.");
         count += await HighwayJunctionChecks.RunAsync(loader, graphics, gameplay);
         count += await OpposingHighwayChecks.RunAsync(loader, gameplay);
+        count += await HighwayDistrictChecks.RunAsync(loader, gameplay);
         return count;
 
         void InspectRoadMarkings(RenderMap renderMap)

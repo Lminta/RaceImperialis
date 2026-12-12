@@ -32,6 +32,7 @@ internal sealed class HighwayWindow
             var offset = index * SectionLength;
             var section = profile.Number;
             var scenery = profile.Scenery;
+            var environment = profile.Environment;
             var (district, tunnelStyle, _) = scenery;
             var obstacle = profile.Obstacle;
             var decoration = profile.Decoration;
@@ -66,6 +67,8 @@ internal sealed class HighwayWindow
                     // Reserve a full shoulder cell for props outside the interchange.
                     (opposingLeft, right) = OuterShoulders(road, opposing);
                 }
+                var roadsideLeft = Math.Min(opposingLeft, Math.Min(rampLeft, opposingRampLeft));
+                var roadsideRight = Math.Max(right, Math.Max(rampRight, opposingRampRight));
                 var landmarkX = landmarkSide < 0 ? opposingLeft - 5 : right + 5;
                 var oppositeLandmarkX = landmarkSide < 0 ? right + 5 : opposingLeft - 5;
                 var smokestackX = landmarkSide < 0 ? right + 6 : opposingLeft - 6;
@@ -80,16 +83,16 @@ internal sealed class HighwayWindow
                 var elevated = covered && tunnelStyle != TunnelStyle.Mountain;
                 var roadId = covered ? (elevated ? UnderpassRoad : TunnelRoad) : isArch ? UnderpassRoad : Road;
                 var shoulderId = covered ? (elevated ? UnderpassShoulder : TunnelShoulder) : isArch ? UnderpassShoulder : Shoulder;
-                var pillar = district == District.Boulevard && row is 10 or 34 ? Obelisk
+                var pillar = district == SceneryKind.Boulevard && row is 10 or 34 ? Obelisk
                     : row % 12 == 3 + lanternOffset ? Lantern : 0;
                 var portal = scenery.IsPortal(section, row);
                 var wall = covered ? (portal ? PortalWall : TunnelWall)
                     : isArch ? PortalWall
-                    : district == District.Industrial ? IndustrialWall : StoneWall;
+                    : district == SceneryKind.Industrial ? IndustrialWall : StoneWall;
                 var isCurve = !covered && !isArch && ramp == null && MathF.Abs(profile.Road.EndCenter - profile.Road.StartCenter) > 4f;
                 var curveRight = profile.Road.EndCenter > profile.Road.StartCenter;
                 var isBrazierRow = hasArch && (section == 0 ? row == 43 : row is 18 or 21) ||
-                    district == District.Tunnel && tunnelStyle == TunnelStyle.Bridge && row is 4 or 17 or 28 or 41;
+                    district == SceneryKind.Tunnel && tunnelStyle == TunnelStyle.Bridge && row is 4 or 17 or 28 or 41;
                 var isChevronRow = isCurve && row is 8 or 16 or 24 or 32 or 40;
                 for (var x = 0; x < WindowWidth; x++)
                 {
@@ -124,12 +127,12 @@ internal sealed class HighwayWindow
                         }
                         if (!covered && !isArch)
                         {
-                            if (district == District.Boulevard && row == 21 && x == right)
+                            if (district == SceneryKind.Boulevard && row == 21 && x == right)
                             {
                                 cells[x][y] = TollKiosk;
                                 continue;
                             }
-                            if (district is District.Boulevard or District.Industrial && row == 31)
+                            if (district is SceneryKind.Boulevard or SceneryKind.Industrial && row == 31)
                             {
                                 cells[x][y] = TimingPylon;
                                 continue;
@@ -161,18 +164,18 @@ internal sealed class HighwayWindow
                     if (!end && ramp == null && !covered && !isArch && x > 1 && x < WindowWidth - 2 &&
                         (x < opposingLeft - 1 || x > right + 1))
                     {
-                        if (district == District.Boulevard && row == 26 && x == shrineX)
+                        if (district == SceneryKind.Boulevard && row == 26 && x == shrineX)
                         {
                             cells[x][y] = RoadsideShrine;
                             continue;
                         }
-                        if (district is District.Boulevard or District.Industrial &&
+                        if (district is SceneryKind.Boulevard or SceneryKind.Industrial &&
                             row is 6 or 18 or 30 or 42 && (x == opposingLeft - 2 || x == right + 2))
                         {
                             cells[x][y] = BannerImperial;
                             continue;
                         }
-                        if (district == District.Boulevard)
+                        if (district == SceneryKind.Boulevard)
                         {
                             if (section == 0)
                             {
@@ -211,7 +214,7 @@ internal sealed class HighwayWindow
                                 }
                             }
                         }
-                        else if (district == District.Industrial)
+                        else if (district == SceneryKind.Industrial)
                         {
                             if (row == landmarkRow && x == landmarkX)
                             {
@@ -224,13 +227,21 @@ internal sealed class HighwayWindow
                                 continue;
                             }
                         }
-                        if (district is District.Boulevard or District.Industrial &&
+                        if (district is SceneryKind.Boulevard or SceneryKind.Industrial &&
                             (section == 0 || (decoration & 3) == 0) &&
                             row == airshipRow && x == airshipX && x > 2 && x < WindowWidth - 3)
                         {
                             cells[x][y] = Airship;
                             continue;
                         }
+                    }
+                    if (!end && !covered && !isArch && x > 0 && x < WindowWidth - 1 &&
+                        (x < roadsideLeft || x > roadsideRight))
+                    {
+                        var outsideRight = x > roadsideRight;
+                        var distance = outsideRight ? x - roadsideRight : roadsideLeft - x;
+                        cells[x][y] = HighwayDistricts.RoadsideTile(environment, row, distance, outsideRight);
+                        continue;
                     }
                     if (end || x < left || x > right)
                     {

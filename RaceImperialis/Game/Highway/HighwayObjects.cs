@@ -46,4 +46,19 @@ internal static class HighwayObjects
     internal const int TollKiosk = 3067;
     internal const int TimingPylon = 3069;
     internal const int GantrySignSprite = 3070;
+    internal const int CourtyardGround = 3071;
+    internal const int FieldGround = 3072;
+    internal const int GothicHouse = 3073;
+    internal const int HoodedPedestrian = 3075;
+    internal const int NeighborhoodGate = 3077;
+    internal const int ResidentialFence = 3079;
+    internal const int FoundryBasilica = 3081;
+    internal const int ParkedTruck = 3083;
+    internal const int FoundryChimney = 3085;
+    internal const int FoundryPanel = 3087;
+    internal const int Granary = 3088;
+    internal const int Wheat = 3090;
+    internal const int WindPump = 3092;
+    internal const int FieldWall = 3094;
+    internal const int FoundryGround = 3096;
 }

@@ -116,7 +116,7 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
 
     public Sprite CreateTrafficSprite(HighwayTraffic.Vehicle vehicle, Vector2 observer, bool runningLights, out Sprite? lamps)
     {
-        var appearance = traffic[(vehicle.Id - 1) % traffic.Length];
+        var appearance = traffic[(int)vehicle.Model];
         var sprite = appearance.CreateSprite(vehicle.Car, observer);
         lamps = appearance.LampOverlay(sprite, observer, runningLights, vehicle.Car.Controller.Braking > 0);
         return sprite;

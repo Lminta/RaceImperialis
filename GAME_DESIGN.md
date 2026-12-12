@@ -24,13 +24,13 @@ The empire's official emblem is a gold wheel with eight straight spokes, trefoil
 
 Vary solid walls with stretches of mesh fencing or grates that keep the roadside inaccessible while revealing buildings and activity behind them. Use WolfSlop's ability to stack multiple levels for roadside structures. Give roadside houses fixed orientations. A small set of angle-based views could add depth while keeping each house anchored to the world. Wall textures must tile seamlessly. Standalone props can use unique textures.
 
-| Environment | Roadside details |
-| --- | --- |
-| Residential | Houses and pedestrians in robes and hoods behind mesh fences or grates |
-| Industrial | Factories, animated smoke from smokestacks, and parked trucks |
-| Agricultural (idea) | Grain fields with a dystopian look |
+| Environment | Roadside details | Highway fragment and traffic |
+| --- | --- | --- |
+| Residential | Gothic row houses, pointed gates, and hooded pedestrians behind wrought-iron mesh | Deep bends and changing lane widths. Sedans and hatchbacks. |
+| Industrial | Foundry basilicas, animated chimney smoke, riveted walls, and parked flatbeds | Narrower approaches and a longer two-lane stretch. Wagons and sedans. |
+| Agricultural | Grain fields, low stone walls, a fortified granary, and iron wind pumps | Shallow bends and a broad four-lane stretch with open sightlines. Wagons and some hatchbacks. |
 
-Give each environment its own props, textures, and skybox variants for day, evening, sunset, and night. A player can enter any environment at any time of day.
+Give each environment its own props, textures, and skyline. District fragments join at shared highway connection points and can be driven in either direction. A player can enter any environment at any time of day. The capital uses four painted skies, and the foundry and grain districts use their own panoramas with a lighting grade for each phase.
 
 ## The highway run
 
@@ -97,9 +97,9 @@ Phonk is the sect's liturgical music and a core part of the game's identity. Ble
 
 | Area | What the repository has today |
 | --- | --- |
-| Drive | Capital Highway, a seeded, streaming road with boulevard, tunnel, and industrial sections, bends, changing widths, ramps, opposing lanes, and roadside obstacles. [GeneratedHighway.cs](RaceImperialis/Game/Highway/GeneratedHighway.cs) |
+| Drive | Capital Highway streams in both directions through residential, industrial, and agricultural fragments with their own road layouts, Gothic scenery, and civilian spawn pools. After a turn, the player retraces the nearby road before newly generated sections join it at a section boundary. [GeneratedHighway.cs](RaceImperialis/Game/Highway/GeneratedHighway.cs), [HighwayDistricts.cs](RaceImperialis/Game/Highway/HighwayDistricts.cs) |
 | Cockpit | The driver sees the grand tourer's hood out to the front bumper. The hood and headlamps follow the same chassis dimensions used for collisions. The dashboard shows live speed in km/h on an amber segmented display, and the roof pendant swings through turns. [HighwayCarAppearance.cs](RaceImperialis/Game/Player/HighwayCarAppearance.cs), [ExampleHud.cs](RaceImperialis/Game/Presentation/ExampleHud.cs) |
-| Time of day | Each run moves from evening sun through a low dusk sun to night with dim ambient and artificial lights. Each phase uses a separate 4096×2048 city panorama. The sun and moon are reserved for a future independent rendering pass. A long tunnel reserved beyond the loaded road hides the switch. Phase timing is configured in [gameplay-settings.json](RaceImperialis/Content/gameplay-settings.json). |
+| Time of day | Each run starts at bright noon with a high sun and short shadows, then moves through evening and dusk to night with dim ambient and artificial lights. Each district has its own 4096×2048 skyline treatment. The sun and moon are reserved for a future independent rendering pass. A long tunnel reserved beyond the loaded road hides each time change. Phase timing is configured in [gameplay-settings.json](RaceImperialis/Content/gameplay-settings.json). |
 | Civilian traffic | Drivers react within sight and predict which lane a merging car will enter. They hold their lane when a faster player pulls away after passing. A trapped driver can panic during an imminent head-on collision. The horn prompts a quicker lane change or an in-lane yield. Its range has a provisional influence setting. [HighwayTraffic.cs](RaceImperialis/Game/Highway/Traffic/HighwayTraffic.cs), [HighwayTrafficDriver.cs](RaceImperialis/Game/Highway/Traffic/HighwayTrafficDriver.cs) |
 | Vehicle lights | The player's car and traffic turn on headlights and rear position lights at dusk. Each side casts its own beam, with a short, faint spill behind the car. Brake lights glow when braking in any phase. [HighwayDynamicLighting.cs](RaceImperialis/Game/Highway/HighwayDynamicLighting.cs) |
 | Audio | Capital Highway has a phonk track in its playlist, and the options menu includes volume controls. [Map asset](RaceImperialis/Content/maps/capital-highway.json), [README](README.md) |
@@ -111,6 +111,7 @@ The police pursuit, timed finish, endurance, duels, durability, absolution rewar
 
 - **Pursuit.** Over what interval should the required distance be measured, and how does the player read the remaining time to break free?
 - **Run planning.** How should the timer and planned exit be presented? Which endurance ranks unlock each start time, and how does a run that starts late handle the end of night?
+- **Districts.** Which gameplay mechanics should change with the combination of district and time of day?
 - **Overtakes.** What counts as a completed pass around lane changes and ramp merges? Does the one-reward limit also cover donations?
 - **Progression.** Where and when can players upgrade the sect or car? How does progression affect the horn's influence over civilian drivers? If the arrest penalty-conversion perk is added, how does it interact with capture mitigation?
 - **World.** What are the names of the god, state Church, and sect? How does the Church describe the sect?

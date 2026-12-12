@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3082,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3096,
+  "texture": "textures/highway/districts/foundry-basilica.png",
+  "textureLayer": 130,
+  "planeAxis": "x"
+}

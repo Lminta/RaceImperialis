@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3078,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3071,
+  "texture": "textures/highway/districts/neighborhood-gate.png",
+  "textureLayer": 128,
+  "planeAxis": "x"
+}

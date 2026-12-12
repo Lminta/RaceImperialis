@@ -1,5 +1,6 @@
 {
   "dayCycle": {
+    "daySeconds": 75,
     "eveningSeconds": 75,
     "duskSeconds": 55,
     "timeScale": 1

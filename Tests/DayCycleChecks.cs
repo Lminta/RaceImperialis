@@ -17,7 +17,7 @@ internal static class DayCycleChecks
         var content = Path.Combine(root, "RaceImperialis", "Content");
         var assets = new DirectoryAssetSource(content);
         var graphics = new RendererSettings();
-        var gameplay = new GameplaySettings { DayCycle = new() { EveningSeconds = 2, DuskSeconds = 2, TimeScale = 4 } };
+        var gameplay = new GameplaySettings { DayCycle = new() { DaySeconds = 3, EveningSeconds = 2, DuskSeconds = 1, TimeScale = 4 } };
         var sections = GeneratedHighway.WindowLength / GeneratedHighway.SectionLength;
         const int seed = 42;
         var loader = new GameSceneLoader(assets, graphics, gameplay);
@@ -28,23 +28,24 @@ internal static class DayCycleChecks
             graphics, gameplay, enableHighwayTraffic: false);
         var textures = loaded.Character.AddTextures(map.RendererMap.Textures);
 
-        Check(HighwayDaylight.SkyTextures.Distinct().Count() == 3 &&
+        Check(HighwayDaylight.SkyTextures.Distinct().Count() == 6 &&
             HighwayDaylight.SkyTextures.All(path => File.Exists(Path.Combine(content, path))),
-            "Evening, dusk, and night need distinct skybox assets.");
-        var evening = map.RendererMap;
-        Check(map.DayPhase == HighwayDayPhase.Evening && evening.Sky?.Texture == HighwayDaylight.SkyTextures[0],
-            "A new run needs the evening sky.");
+            "The four capital skies and two district panoramas need distinct skybox assets.");
+        var day = map.RendererMap;
+        Check(map.DayPhase == HighwayDayPhase.Day && day.Sky?.Texture == HighwayDaylight.SkyTextures[0] &&
+              day.Lighting?.Directional is { Direction.Z: < -.9f, CastShadows: true, SkyVisibleOnly: true },
+            "A new run should start at noon with a high sun and short shadows.");
         scene.Player.Camera.ThirdPerson = true;
-        var eveningFrame = scene.CaptureFrame();
-        Check(eveningFrame.VehicleLamps.Count == 0 && eveningFrame.DynamicLights.Count == 0,
-            "An evening car should start with its lights off.");
+        var dayFrame = scene.CaptureFrame();
+        Check(dayFrame.VehicleLamps.Count == 0 && dayFrame.DynamicLights.Count == 0,
+            "A daytime car should start with its lights off.");
         SetBrake(true);
         var daytimeBrake = scene.CaptureFrame();
         Check(daytimeBrake.VehicleLamps is [{ Emissive: 1f }] &&
               daytimeBrake.DynamicLights is [{ CastShadows: false } brakeLeft, { CastShadows: false } brakeRight] &&
               IsLampPair(brakeLeft, brakeRight, scene.Player, rear: true) &&
               brakeLeft.Intensity + brakeRight.Intensity < .4f && brakeLeft.Range < 2.5f,
-            "An evening brake application should light the rear lenses without turning on the headlights.");
+            "A daytime brake application should light the rear lenses without turning on the headlights.");
         SetBrake(false);
         scene.Player.Camera.ThirdPerson = false;
         var firstUnloaded = map.FirstSection + sections;
@@ -54,13 +55,28 @@ internal static class DayCycleChecks
         scene.Update(250);
         scene.SetPaused(false);
         scene.Update(250);
-        Check(futureStyles.SequenceEqual(Enumerable.Range(0, 24).Select(i => map.TunnelStyleAt(firstUnloaded + i))),
-            "The evening clock advanced while paused or ignored the configured time scale.");
         scene.Update(250);
-        Check(ReferenceEquals(evening, map.RendererMap),
+        Check(futureStyles.SequenceEqual(Enumerable.Range(0, 24).Select(i => map.TunnelStyleAt(firstUnloaded + i))),
+            "The daytime clock advanced while paused or ignored the configured duration.");
+        scene.Update(250);
+        Check(ReferenceEquals(day, map.RendererMap),
             "A due transition altered the existing highway window or sky while outdoors.");
+        var evening = ReachTransition(HighwayDayPhase.Day, HighwayDayPhase.Evening);
+        var noonLighting = day.Lighting!.Value;
+        Check(evening.Sky == HighwayDaylight.For(HighwayDayPhase.Evening, map.District).Sky &&
+              evening.Lighting is { Directional: { } lowerSun } eveningLighting &&
+              noonLighting.Directional is { } noonSun && noonSun.Intensity > lowerSun.Intensity &&
+              MathF.Abs(noonSun.Direction.Z) > MathF.Abs(lowerSun.Direction.Z) &&
+              noonLighting.Ambient.Intensity > eveningLighting.Ambient.Intensity &&
+              !map.VehicleRunningLightsOn && evening.Lights.Count == 0,
+            "Evening should follow a brighter noon with a lower sun and the running lights still off.");
+
+        scene.Update(250);
+        Check(Enumerable.Range(0, 24).All(i => !IsLongTunnel(map.FirstSection + sections + i)),
+            "The evening timer started before the noon tunnel swap.");
+        scene.Update(250);
         var dusk = ReachTransition(HighwayDayPhase.Evening, HighwayDayPhase.Dusk);
-        Check(dusk.Sky?.Texture == HighwayDaylight.SkyTextures[1] &&
+        Check(dusk.Sky == HighwayDaylight.For(HighwayDayPhase.Dusk, map.District).Sky &&
               dusk.Lighting?.Directional is { CastShadows: true } duskSun &&
               evening.Lighting?.Directional is { } eveningSun &&
               MathF.Abs(duskSun.Direction.Z) < MathF.Abs(eveningSun.Direction.Z) &&
@@ -95,12 +111,11 @@ internal static class DayCycleChecks
             "Releasing the brake should restore the dim rear position lights.");
         scene.Player.Camera.ThirdPerson = false;
 
-        scene.Update(250);
         Check(Enumerable.Range(0, 24).All(i => !IsLongTunnel(map.FirstSection + sections + i)),
-            "The dusk timer started ticking before the first tunnel swap.");
+            "The dusk timer started before the evening tunnel swap.");
         scene.Update(250);
         var night = ReachTransition(HighwayDayPhase.Dusk, HighwayDayPhase.Night);
-        Check(night.Sky?.Texture == HighwayDaylight.SkyTextures[2] &&
+        Check(night.Sky == HighwayDaylight.For(HighwayDayPhase.Night, map.District).Sky &&
               night.Lighting is { Directional: null } nightLight &&
               nightLight.Ambient.Intensity < dusk.Lighting!.Value.Ambient.Intensity &&
               night.Lights.Any(light => light.Kind == LightKind.Point) &&
@@ -112,44 +127,45 @@ internal static class DayCycleChecks
         Check(map.DayPhase == HighwayDayPhase.Night && map.RendererMap.Lights.Any(light => light.Kind == LightKind.Spot),
             "Night did not persist through later streaming or turn on streetlamps.");
         var restarted = await loader.LoadHighwayAsync(seed);
-        Check(restarted.Map.DayPhase == HighwayDayPhase.Evening && restarted.Map.RendererMap.Sky == evening.Sky,
-            "Restarting did not restore the evening phase.");
+        Check(restarted.Map.DayPhase == HighwayDayPhase.Day && restarted.Map.RendererMap.Sky == day.Sky,
+            "Restarting did not restore the daytime phase.");
 
         var reversed = await loader.LoadHighwayAsync(seed);
         var reverseMap = reversed.Map;
-        Check(!reverseMap.UpdateDayCycle(.5, -1), "A reverse transition fired before entering its tunnel.");
-        for (var i = 0; i < 24 && reverseMap.DayPhase == HighwayDayPhase.Evening; i++)
+        const double daytimeDue = .75;
+        Check(!reverseMap.UpdateDayCycle(daytimeDue, -1), "A reverse transition fired before entering its tunnel.");
+        for (var i = 0; i < 24 && reverseMap.DayPhase == HighwayDayPhase.Day; i++)
         {
             var y = 126f;
             var position = new Vector2(reverseMap.RoadAt(y).Center, y);
             reverseMap.TryAdvance(ref position);
-            reverseMap.TryCompleteDayTransition(.5, position, position);
+            reverseMap.TryCompleteDayTransition(daytimeDue, position, position);
         }
-        Check(reverseMap.DayPhase == HighwayDayPhase.Dusk,
+        Check(reverseMap.DayPhase == HighwayDayPhase.Evening,
             "The generator did not provide a hidden transition when travelling back down the highway.");
 
         var rerouted = (await loader.LoadHighwayAsync(seed)).Map;
-        Check(!rerouted.UpdateDayCycle(.5, 1), "The first reservation changed the sky immediately.");
+        Check(!rerouted.UpdateDayCycle(daytimeDue, 1), "The first reservation changed the sky immediately.");
         var missedTunnel = false;
-        for (var i = 0; i < 48 && rerouted.DayPhase == HighwayDayPhase.Evening; i++)
+        for (var i = 0; i < 48 && rerouted.DayPhase == HighwayDayPhase.Day; i++)
         {
             const float y = 126;
             var position = new Vector2(rerouted.RoadAt(y).Center, y);
             rerouted.TryAdvance(ref position);
-            if (!rerouted.UpdateDayCycle(.5, -1)) continue;
+            if (!rerouted.UpdateDayCycle(daytimeDue, -1)) continue;
 
             if (!missedTunnel)
             {
-                rerouted.TryCompleteDayTransition(.5, position, new Vector2(-1));
-                Check(rerouted.DayPhase == HighwayDayPhase.Evening, "The sky switched while the camera was outside the tunnel.");
+                rerouted.TryCompleteDayTransition(daytimeDue, position, new Vector2(-1));
+                Check(rerouted.DayPhase == HighwayDayPhase.Day, "The sky switched while the camera was outside the tunnel.");
                 missedTunnel = true;
             }
             else
             {
-                rerouted.TryCompleteDayTransition(.5, position, position);
+                rerouted.TryCompleteDayTransition(daytimeDue, position, position);
             }
         }
-        Check(missedTunnel && rerouted.DayPhase == HighwayDayPhase.Dusk && rerouted.RendererMap.Lighting?.SkyBrightness == 0,
+        Check(missedTunnel && rerouted.DayPhase == HighwayDayPhase.Evening && rerouted.RendererMap.Lighting?.SkyBrightness == 0,
             "The day cycle failed to find a new transition after reversing and missing a tunnel.");
         return count;
 

@@ -61,18 +61,22 @@ internal static class HighwayGeometry
 
         var group = (section - 1) / SectionsPerGroup;
         var choice = Mix(seed, ~group);
-        var shift = 22 + 3 * (int)((choice >> 1) % 3);
+        var district = HighwayDistricts.At(section);
+        var baseShift = district == HighwayDistrict.Agricultural ? 5 : 22;
+        var shift = baseShift + 3 * (int)((choice >> 1) % 3);
         var side = center + ((choice & 1) == 0 ? shift : -shift);
+        var sideWidth = district == HighwayDistrict.Agricultural ? WideHalfWidth : NarrowHalfWidth;
+        var returnWidth = district == HighwayDistrict.Industrial ? NarrowHalfWidth : WideHalfWidth;
         return SlotAt(section) switch
         {
             0 => FromGuide(center, side, StandardHalfWidth, StandardHalfWidth),
             1 => FromGuide(side, side, StandardHalfWidth, StandardHalfWidth),
-            2 => FromGuide(side, side, StandardHalfWidth, NarrowHalfWidth),
-            3 => FromGuide(side, side, NarrowHalfWidth, NarrowHalfWidth),
-            4 => FromGuide(side, center, NarrowHalfWidth, NarrowHalfWidth),
-            5 => FromGuide(center, center, NarrowHalfWidth, WideHalfWidth),
-            6 => FromGuide(center, center, WideHalfWidth, WideHalfWidth),
-            _ => FromGuide(center, center, WideHalfWidth, StandardHalfWidth)
+            2 => FromGuide(side, side, StandardHalfWidth, sideWidth),
+            3 => FromGuide(side, side, sideWidth, sideWidth),
+            4 => FromGuide(side, center, sideWidth, sideWidth),
+            5 => FromGuide(center, center, sideWidth, returnWidth),
+            6 => FromGuide(center, center, returnWidth, returnWidth),
+            _ => FromGuide(center, center, returnWidth, StandardHalfWidth)
         };
 
         // Grow or shrink the paved shoulder on the right without moving the existing lanes.

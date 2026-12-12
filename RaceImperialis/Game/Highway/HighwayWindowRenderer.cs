@@ -12,9 +12,9 @@ internal sealed class HighwayWindowRenderer(TileMap map, HighwayWindow window)
 
     public IReadOnlyList<(long Section, Vector3 Position)> BarricadeBeacons { get; private set; } = [];
 
-    public RenderMap Render(HighwayDayPhase phase)
+    public RenderMap Render(HighwayDayPhase phase, HighwayDistrict district)
     {
-        var daylight = HighwayDaylight.For(phase);
+        var daylight = HighwayDaylight.For(phase, district);
         var sealedTunnel = window.Sections[0].Scenery.Transition is { } tunnel && tunnel.FirstSection == window.FirstSection;
         var atNight = phase == HighwayDayPhase.Night;
         var (lights, beacons) = atNight ? HighwayWindowLighting.Build(window) : ([], []);

@@ -1,0 +1,9 @@
+{
+  "type": "passage",
+  "id": 3071,
+  "raycastTransparent": true,
+  "collides": true,
+  "surface": "mud",
+  "floorTexture": "textures/highway/districts/courtyard-setts.png",
+  "ceilingMode": "sky"
+}

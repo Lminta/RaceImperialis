@@ -1,0 +1,9 @@
+{
+  "type": "passage",
+  "id": 3096,
+  "raycastTransparent": true,
+  "collides": true,
+  "surface": "mud",
+  "floorTexture": "textures/highway/districts/foundry-concrete.png",
+  "ceilingMode": "sky"
+}

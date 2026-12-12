@@ -8,7 +8,7 @@ internal sealed class HighwayDayCycle(DayCycleSettings settings)
     private int _direction;
     private double _phaseStartedAt;
 
-    public HighwayDayPhase Phase { get; private set; } = HighwayDayPhase.Evening;
+    public HighwayDayPhase Phase { get; private set; } = HighwayDayPhase.Day;
 
     public bool Update(double drivingSeconds, float travelY, long firstSection, HighwayRoute route)
     {
@@ -16,7 +16,12 @@ internal sealed class HighwayDayCycle(DayCycleSettings settings)
         _lastWindowSection = firstSection;
         if (Phase == HighwayDayPhase.Night || settings.TimeScale == 0) return false;
 
-        var duration = Phase == HighwayDayPhase.Evening ? settings.EveningSeconds : settings.DuskSeconds;
+        var duration = Phase switch
+        {
+            HighwayDayPhase.Day => settings.DaySeconds,
+            HighwayDayPhase.Evening => settings.EveningSeconds,
+            _ => settings.DuskSeconds
+        };
         if ((drivingSeconds - _phaseStartedAt) * settings.TimeScale < duration) return false;
         if (CanTransition(firstSection)) return true;
 
@@ -35,7 +40,12 @@ internal sealed class HighwayDayCycle(DayCycleSettings settings)
 
     public void Complete(double drivingSeconds)
     {
-        Phase = Phase == HighwayDayPhase.Evening ? HighwayDayPhase.Dusk : HighwayDayPhase.Night;
+        Phase = Phase switch
+        {
+            HighwayDayPhase.Day => HighwayDayPhase.Evening,
+            HighwayDayPhase.Evening => HighwayDayPhase.Dusk,
+            _ => HighwayDayPhase.Night
+        };
         _phaseStartedAt = drivingSeconds;
         _completed = _pending;
         _pending = null;

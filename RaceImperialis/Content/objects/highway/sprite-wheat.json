@@ -1,0 +1,9 @@
+{
+  "type": "sprite",
+  "id": 3091,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3072,
+  "texture": "textures/highway/districts/wheat.png",
+  "textureLayer": 134
+}

@@ -4,9 +4,11 @@ using WolfSlop.Engine.Physics;
 
 namespace RaceImperialis.Game;
 
+internal enum CivilianModel { Wagon, Sedan, Hatchback }
+
 internal sealed class HighwayTraffic : IDisposable
 {
-    internal sealed record Vehicle(int Id, CarObject Car, HighwayTrafficDriver Driver);
+    internal sealed record Vehicle(int Id, CarObject Car, HighwayTrafficDriver Driver, CivilianModel Model);
 
     internal const float MaxFrameMilliseconds = 100;
     private const float StepMilliseconds = 1000f / 120;
@@ -276,7 +278,9 @@ internal sealed class HighwayTraffic : IDisposable
             var car = new CarObject(driver, driver, _road.NavigationMap, _settings)
                 { Transform = new Transform { Position = position, Rotation = heading } };
             car.Controller.ResolveCarContact(position, heading * cruise);
-            _vehicles.Add(new(++_nextId, car, driver));
+            var id = ++_nextId;
+            var model = HighwayDistricts.TrafficModel(_road.DistrictAt(y), HighwayGeometry.Mix(_road.Seed, id));
+            _vehicles.Add(new(id, car, driver, model));
             return;
         }
     }

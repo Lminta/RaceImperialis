@@ -1,0 +1,9 @@
+{
+  "type": "sprite",
+  "id": 3076,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3071,
+  "texture": "textures/highway/districts/hooded-pedestrian.png",
+  "textureLayer": 127
+}

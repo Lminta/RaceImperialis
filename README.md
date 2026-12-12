@@ -4,9 +4,13 @@ A .NET 10 racing game using SDL3 and SDL GPU. Capital Highway is a generated rou
 
 Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout.
 
-Each run starts in evening, passes through dusk, and continues into night. The sun casts long shadows at dusk, when cars turn on their headlights and rear position lights. Brake lights work in every phase. At night, streetlights and tunnel fixtures turn on under dim ambient light. The generator reserves a long tunnel ahead when each phase is due and swaps the skybox while the player and camera are deep inside it.
+Capital Highway runs through residential blocks behind iron fences, Gothic foundry yards, and open grain fields. The route has a separate road layout and civilian car mix for each district. The district skyline follows the time of day.
 
-Set `dayCycle.eveningSeconds` and `dayCycle.duskSeconds` in [gameplay-settings.json](RaceImperialis/Content/gameplay-settings.json) to set when each transition becomes due. The defaults are 75 and 55 seconds. `dayCycle.timeScale` multiplies active driving time. Use `2` to halve both timers or `0` to stay in evening. Each new phase starts its timer after the tunnel swap. Pausing stops the clock and restarting returns to evening.
+You can make a three-point turn where the median is painted, including at the starting stretch. The generator keeps nearby road intact and connects fresh sections once you drive back beyond the retained stretch.
+
+Each run starts in bright noon sunlight, then passes through evening and dusk into night. The sun casts short shadows at noon and long shadows at dusk, when cars turn on their headlights and rear position lights. Brake lights work in every phase. At night, streetlights and tunnel fixtures turn on under dim ambient light. The generator reserves a long tunnel ahead when each transition is due and swaps the skybox while the player and camera are deep inside it.
+
+The default timers are 75 seconds for noon, 75 for evening, and 55 for dusk. Set `dayCycle.daySeconds`, `dayCycle.eveningSeconds`, and `dayCycle.duskSeconds` in [gameplay-settings.json](RaceImperialis/Content/gameplay-settings.json) to adjust them. `dayCycle.timeScale` multiplies active driving time. Use `2` to halve the timers or `0` to stay at noon. Each new phase starts its timer after the tunnel swap. Pausing stops the clock and restarting returns to noon.
 
 The `traffic` section of the same file controls the vehicle cap per direction, the cruise speed range in km/h, and the minimum spawn spacing in blocks. `traffic.hornInfluence` scales how far from the player drivers react to the horn. The [Capital Highway map asset](RaceImperialis/Content/maps/capital-highway.json) defines its object palette and music playlist.
 
@@ -59,9 +63,9 @@ dotnet run --project RaceImperialis/RaceImperialis.csproj -- --highway-smoke-tes
 dotnet run --project RaceImperialis/RaceImperialis.csproj -- --day-cycle-smoke-test --gpu=vulkan
 ```
 
-The GPU smoke test opens a real window and exercises highway driving, cameras, column modes, resolution changes, menu pause, same-seed restart, and GPU readback. The extended highway smoke test also checks streaming, traffic, junctions, and scenery. It exits automatically and saves screenshots in `artifacts/native-<driver>/`. Smoke tests request the first non-primary monitor and use non-focusable windows with synthetic input. Run GPU tests sequentially to avoid competing GPU load. Use `--display=2` to request the second monitor or `--list-displays` to list display names and bounds. On Wayland, the compositor controls window placement. Use `--gpu-debug` to enable SDL GPU validation and `--gpu=direct3d12` or `--gpu=vulkan` to select a backend.
+The GPU smoke test opens a real window and exercises highway driving, cameras, column modes, resolution changes, menu pause, same-seed restart, and GPU readback. The extended highway smoke test also checks streaming, traffic, junctions, and all three districts. It exits automatically and saves screenshots in `artifacts/native-<driver>/`. Smoke tests request the first non-primary monitor and use non-focusable windows with synthetic input. Run GPU tests sequentially to avoid competing GPU load. Use `--display=2` to request the second monitor or `--list-displays` to list display names and bounds. On Wayland, the compositor controls window placement. Use `--gpu-debug` to enable SDL GPU validation and `--gpu=direct3d12` or `--gpu=vulkan` to select a backend.
 
-The day-cycle smoke test uses short phase timers, drives through both transition tunnels, and saves exterior screenshots for all three phases and an interior screenshot at each swap.
+The day-cycle smoke test uses short phase timers, drives through all three transition tunnels, and saves exterior screenshots for all four phases and an interior screenshot at each swap.
 
 After modifying HLSL, rebuild both shader formats:
 

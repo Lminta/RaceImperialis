@@ -26,7 +26,7 @@ internal static class HighwayStructures
             var offset = index * SectionLength;
             var scenery = profile.Scenery;
             var (district, style, transition) = scenery;
-            if (district != District.Tunnel && !profile.HasArch) continue;
+            if (district != SceneryKind.Tunnel && !profile.HasArch) continue;
 
             for (var row = 0; row < SectionLength; row++)
             {

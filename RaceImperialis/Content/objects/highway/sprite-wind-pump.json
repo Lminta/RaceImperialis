@@ -1,0 +1,9 @@
+{
+  "type": "sprite",
+  "id": 3093,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3072,
+  "texture": "textures/highway/districts/wind-pump.png",
+  "textureLayer": 135
+}

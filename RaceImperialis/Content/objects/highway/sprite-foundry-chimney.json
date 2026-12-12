@@ -1,0 +1,65 @@
+{
+  "type": "sprite",
+  "id": 3086,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3096,
+  "texture": "textures/highway/districts/foundry-chimney.png",
+  "textureLayer": 137,
+  "atlas": {
+    "directions": 1,
+    "frames": [
+      {
+        "x": 0,
+        "y": 0,
+        "width": 187,
+        "height": 448
+      },
+      {
+        "x": 187,
+        "y": 0,
+        "width": 187,
+        "height": 448
+      },
+      {
+        "x": 374,
+        "y": 0,
+        "width": 187,
+        "height": 448
+      },
+      {
+        "x": 561,
+        "y": 0,
+        "width": 187,
+        "height": 448
+      },
+      {
+        "x": 0,
+        "y": 448,
+        "width": 187,
+        "height": 448
+      },
+      {
+        "x": 187,
+        "y": 448,
+        "width": 187,
+        "height": 448
+      },
+      {
+        "x": 374,
+        "y": 448,
+        "width": 187,
+        "height": 448
+      },
+      {
+        "x": 561,
+        "y": 448,
+        "width": 187,
+        "height": 448
+      }
+    ]
+  },
+  "animation": {
+    "framesPerSecond": 5
+  }
+}
