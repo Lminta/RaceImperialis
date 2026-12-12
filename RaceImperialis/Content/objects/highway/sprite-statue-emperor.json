@@ -1,0 +1,9 @@
+{
+  "type": "sprite",
+  "id": 3054,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3002,
+  "texture": "textures/highway/city/statue-emperor.png",
+  "textureLayer": 53
+}

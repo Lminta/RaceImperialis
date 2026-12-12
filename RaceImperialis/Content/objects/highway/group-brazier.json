@@ -1,0 +1,22 @@
+{
+  "type": "spriteGroup",
+  "id": 3065,
+  "raycastTransparent": true,
+  "collides": true,
+  "impactMaterial": "metal",
+  "passageId": 3002,
+  "sprites": [
+    {
+      "spriteId": 3064,
+      "offset": {
+        "x": 0,
+        "y": 0,
+        "z": 0.52
+      },
+      "scale": {
+        "x": 1.35,
+        "y": 2.1
+      }
+    }
+  ]
+}

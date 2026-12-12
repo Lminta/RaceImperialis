@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3070,
+  "raycastTransparent": true,
+  "collides": false,
+  "passageId": 3002,
+  "texture": "textures/highway/gantry-sign.png",
+  "textureLayer": 77,
+  "planeAxis": "y"
+}

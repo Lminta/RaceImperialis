@@ -5,10 +5,10 @@
   "collides": true,
   "passageId": 3002,
   "textures": {
-    "north": "textures/highway/mountain-rock.svg",
-    "east": "textures/highway/mountain-rock.svg",
-    "south": "textures/highway/mountain-rock.svg",
-    "west": "textures/highway/mountain-rock.svg"
+    "north": "textures/highway/mountain-rock.png",
+    "east": "textures/highway/mountain-rock.png",
+    "south": "textures/highway/mountain-rock.png",
+    "west": "textures/highway/mountain-rock.png"
   },
   "impactMaterial": "hard"
 }

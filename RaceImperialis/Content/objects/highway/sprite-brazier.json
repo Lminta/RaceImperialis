@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3064,
+  "raycastTransparent": true,
+  "collides": false,
+  "passageId": 3002,
+  "texture": "textures/highway/censer-brazier.png",
+  "textureLayer": 58,
+  "emissive": 0.61
+}

@@ -1,5 +1,6 @@
 using System.Numerics;
 using RaceImperialis.Game;
+using RaceImperialis.Game.Player;
 using WolfSlop.Engine.Assets;
 using WolfSlop.Engine.Graphics;
 using WolfSlop.Engine.Physics;
@@ -49,13 +50,107 @@ internal static class HighwayTrafficChecks
             "Traffic spawn positions or driving profiles did not follow the highway seed.");
         var palette = scene.Character.AddTextures(highway.RendererMap.Textures);
         RenderFrame firstFrame = scene.CaptureFrame();
-        const string trafficTexture = "textures/highway/car/peasant-car-atlas.png";
-        var trafficAsset = Path.Combine(root, "RaceImperialis", "Content", trafficTexture);
-        Check(firstFrame.DynamicSprites.Count == initial.Length && File.Exists(trafficAsset) &&
-                firstFrame.DynamicSprites.All(sprite => sprite.Atlas is { Directions: 8 } &&
-                    Enumerable.Range(0, 8).All(view => palette.Layers.TryGetValue(sprite.TextureLayer + (uint)view, out var path) &&
-                        path == trafficTexture)),
-            "The traffic vehicles did not reach the cockpit render frame with every civilian texture view.");
+        string[] trafficTextures =
+        [
+            "textures/highway/car/peasant-car-atlas.png",
+            "textures/highway/car/peasant-sedan-atlas.png",
+            "textures/highway/car/peasant-hatchback-atlas.png"
+        ];
+        Check(firstFrame.DynamicSprites.Count == initial.Length &&
+                firstFrame.DynamicSprites.Select(sprite => palette.Layers[sprite.TextureLayer]).ToHashSet()
+                    .SetEquals(trafficTextures) &&
+                trafficTextures.All(texture => File.Exists(Path.Combine(root, "RaceImperialis", "Content", texture))) &&
+                firstFrame.DynamicSprites.All(sprite => sprite.Atlas is { Directions: 16, Frames.Length: 16 } atlas &&
+                    Enumerable.Range(0, atlas.Directions).All(view => palette.Layers.TryGetValue(sprite.TextureLayer + (uint)view, out var path) &&
+                        path == palette.Layers[sprite.TextureLayer]) &&
+                    Enumerable.Range(0, atlas.Directions).All(view =>
+                    {
+                        var frame = atlas.Frames[view];
+                        var expectedAspect = (float)frame.Width / frame.Height;
+                        var renderedAspect = sprite.ViewWidth(view) / sprite.Scale.Y;
+                        return MathF.Abs(renderedAspect - expectedAspect) < 0.001f;
+                    })),
+            "The traffic vehicles need three body styles with 16 undistorted texture views each.");
+        replay.Character.AddTextures(replay.Map.RendererMap.Textures);
+        Check(firstFrame.DynamicSprites.Select(sprite => sprite.TextureLayer).SequenceEqual(
+                replay.CaptureFrame().Traffic.Select(sprite => sprite.TextureLayer)),
+            "Restarting the same highway changed the traffic body styles.");
+
+        // Verify the player also uses 16 undistorted views and that cars can have different view counts.
+        var playerSprite = scene.Character.CreateSprite(scene.Player, scene.PlayerPose.Position - Vector2.UnitY * 2f);
+        Check(playerSprite.Atlas is { Directions: 16, Frames.Length: 16 } playerAtlas &&
+                Enumerable.Range(0, playerAtlas.Directions).All(view =>
+                {
+                    var frame = playerAtlas.Frames[view];
+                    var expectedAspect = (float)frame.Width / frame.Height;
+                    var renderedAspect = playerSprite.ViewWidth(view) / playerSprite.Scale.Y;
+                    return MathF.Abs(renderedAspect - expectedAspect) < 0.001f;
+                }),
+            "The player car sprite did not expose 16 directional views with preserved natural aspect ratios.");
+
+        scene.Player.Camera.ThirdPerson = true;
+        var level = scene.CaptureFrame();
+        scene.Player.Look.Update(0, new(0, 400), scene.Player.Settings);
+        var elevated = scene.CaptureFrame();
+        scene.Player.Look.Reset();
+        scene.Player.Camera.ThirdPerson = false;
+        Check(level.Character is { } low &&
+                elevated.Character is { Atlas: { Directions: 16, Frames.Length: 16 } } high &&
+                low.TextureLayer == playerSprite.TextureLayer &&
+                palette.Layers[high.TextureLayer] == "textures/highway/car/capital-car-elevated-atlas.png" &&
+                MathF.Abs(low.ViewScale(level.Position).X - scene.Player.Settings.Width) < .001f &&
+                MathF.Abs(high.ViewScale(elevated.Position).X - scene.Player.Settings.Width) < .001f &&
+                low.AtlasOrigin == scene.PlayerPose.Position && high.AtlasOrigin == scene.PlayerPose.Position &&
+                Vector2.DistanceSquared(low.Position, level.Position) <
+                    Vector2.DistanceSquared(scene.PlayerPose.Position, level.Position) &&
+                MathF.Abs((low.Elevation - low.Scale.Y / 2) - (high.Elevation - high.Scale.Y / 2)) < .001f,
+            "Chase sprites need to match the vehicle width and ground the nearest tires in both camera views.");
+        Check(level.PlayerShadow is { Kind: SpriteKind.GroundPlane } shadow &&
+                shadow.Position == scene.PlayerPose.Position &&
+                palette.Layers[shadow.TextureLayer] == "textures/highway/car/player-contact-shadow.png" &&
+                scene.CaptureFrame().PlayerShadow == null,
+            "The chase contact shadow must follow the physical car on the road.");
+
+        var fourViewDef = new SpriteDefinition
+        {
+            Id = 9901,
+            RaycastTransparent = true,
+            Collides = true,
+            PassageId = 3000,
+            TextureLayer = 0,
+            Texture = "textures/highway/car/capital-car-atlas.png",
+            Atlas = new()
+            {
+                Directions = 4,
+                Frames = Enumerable.Range(0, 4).Select(i => new AtlasFrame { X = i * 100, Y = 0, Width = 100 + i * 20, Height = 80 }).ToArray()
+            }
+        };
+        var twelveViewDef = new SpriteDefinition
+        {
+            Id = 9902,
+            RaycastTransparent = true,
+            Collides = true,
+            PassageId = 3000,
+            TextureLayer = 4,
+            Texture = "textures/highway/car/peasant-car-atlas.png",
+            Atlas = new()
+            {
+                Directions = 12,
+                Frames = Enumerable.Range(0, 12).Select(i => new AtlasFrame { X = i * 64, Y = 0, Width = 64 + (i % 3) * 16, Height = 64 }).ToArray()
+            }
+        };
+        var fourViewCar = new CarAppearance(fourViewDef, gameplay.Car);
+        var twelveViewCar = new CarAppearance(twelveViewDef, gameplay.Car);
+        var mixedCatalog = twelveViewCar.AddTextures(fourViewCar.AddTextures(new TextureCatalog(new Dictionary<uint, string?>(), new Dictionary<uint, AtlasFrame>())));
+        var playerHeading = scene.Player.Transform.Rotation;
+        var sideObserver = scene.PlayerPose.Position + new Vector2(-playerHeading.Y, playerHeading.X);
+        var fourSprite = fourViewCar.CreateSprite(scene.Player, sideObserver);
+        var twelveSprite = twelveViewCar.CreateSprite(scene.Player, sideObserver);
+        Check(mixedCatalog.Layers.Count == 16 &&
+                fourSprite.Atlas?.Directions == 4 && twelveSprite.Atlas?.Directions == 12 &&
+                fourSprite.ViewFrame(sideObserver) == 1 && twelveSprite.ViewFrame(sideObserver) == 3,
+            $"Different car objects could not simultaneously use distinct directional view counts (layers={mixedCatalog.Layers.Count}, f4={fourSprite.ViewFrame(sideObserver)}, f12={twelveSprite.ViewFrame(sideObserver)}).");
+
         scene.SetPaused(true);
         scene.Update(250);
         Check(initial.SequenceEqual(Capture(scene)), "Traffic advanced or changed decisions while paused.");
@@ -107,6 +202,9 @@ internal static class HighwayTrafficChecks
         using var rebased = await LoadScene(seed);
         var rebasedHighway = (GeneratedHighway)rebased.Map;
         var beforeRebase = Capture(rebased).ToDictionary(pose => pose.Id);
+        rebased.Character.AddTextures(rebasedHighway.RendererMap.Textures);
+        var originalLayers = rebased.Traffic!.Vehicles.Zip(rebased.CaptureFrame().Traffic)
+            .ToDictionary(pair => pair.First.Id, pair => pair.Second.TextureLayer);
         var player = (CarObject)rebased.Player;
         var y = rebasedHighway.Spawn.Y + GeneratedHighway.SectionLength;
         var firstSection = rebasedHighway.FirstSection;
@@ -116,6 +214,9 @@ internal static class HighwayTrafficChecks
         Check(rebasedHighway.FirstSection == firstSection + 1 && retained.Length > 0 &&
                 retained.All(pose => RemainedInWorldSpace(beforeRebase[pose.Id], pose)),
             "Moving the highway window changed the world position, speed, or intent of a retained vehicle.");
+        Check(rebased.Traffic.Vehicles.Zip(rebased.CaptureFrame().Traffic).All(pair =>
+                !originalLayers.TryGetValue(pair.First.Id, out var layer) || layer == pair.Second.TextureLayer),
+            "Moving the highway window changed a retained vehicle's body style.");
         var mergedFromClosingLane = false;
         for (var window = 0; window < 12; window++)
         {

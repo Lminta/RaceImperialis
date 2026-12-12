@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3042,
+  "raycastTransparent": true,
+  "collides": false,
+  "passageId": 3005,
+  "texture": "textures/highway/tunnel-banner.png",
+  "textureLayer": 49,
+  "planeAxis": "x"
+}

@@ -6,5 +6,5 @@
   "collides": false,
   "floorTexture": "textures/highway/asphalt.png",
   "ceilingMode": "texture",
-  "ceilingTexture": "textures/highway/tunnel-ceiling.svg"
+  "ceilingTexture": "textures/highway/tunnel-ceiling.png"
 }

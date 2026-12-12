@@ -42,9 +42,27 @@ public sealed class GeneratedHighway : IMap
     private const int PortalLintelWall = 3027, BuildingFacadeWall = 3028, BridgeDeckWall = 3029, MountainRockWall = 3030;
     private const int UnderpassRoad = 3031, UnderpassShoulder = 3032;
     private const int UnderpassBarricade = 3033, UnderpassRoadCrate = 3034;
+    private const int BannerSprite = 3040, BannerImperial = 3041;
+    private const int TunnelBannerSprite = 3042, WallSconceSprite = 3043;
+    private const int TunnelDecorRight = 3044, TunnelDecorLeft = 3045;
+    private const int UnderpassDecorRight = 3046, UnderpassDecorLeft = 3047;
+    private const int ArchBannerSprite = 3048, ArchBanner = 3049;
+    private const int ChevronLeftSprite = 3050, ChevronRightSprite = 3051;
+    private const int ChevronLeft = 3052, ChevronRight = 3053;
+    private const int StatueEmperorSprite = 3054, StatueEmperor = 3055;
+    private const int StatueSaintSprite = 3056, StatueSaint = 3057;
+    private const int RoadsideShrineSprite = 3058, RoadsideShrine = 3059;
+    private const int SmokestackSprite = 3060, Smokestack = 3061;
+    private const int AirshipSprite = 3062, Airship = 3063;
+    private const int BrazierSprite = 3064, Brazier = 3065;
+    private const int TollKioskSprite = 3066, TollKiosk = 3067;
+    private const int TimingPylonSprite = 3068, TimingPylon = 3069;
+    private const int GantrySignSprite = 3070;
+    private const uint GantrySignLayer = 77;
 
     private const float BuildingSoffitZ = 1.38f;
     private const float BridgeSoffitZ = 1.70f;
+    private const float ArchSoffitZ = 1.92f;
 
     // At the group seams the two directions share a painted center line. Between seams,
     // the median widens to a barrier, a divided stretch, or the space for both interchange ramps.
@@ -132,19 +150,19 @@ public sealed class GeneratedHighway : IMap
 
     public static SceneLighting HighwayLighting { get; } = new(
         new AmbientLight(
-            Color: new(0.72f, 0.79f, 0.90f),
-            Intensity: 0.50f,
-            IndoorColor: new(0.50f, 0.45f, 0.39f),
-            IndoorIntensity: 0.30f),
+            Color: new(0.70f, 0.74f, 0.82f),
+            Intensity: 0.46f,
+            IndoorColor: new(0.53f, 0.52f, 0.49f),
+            IndoorIntensity: 0.32f),
         new DirectionalLight(
-            Direction: Vector3.Normalize(new(-0.52f, 0.30f, -0.80f)),
-            Color: new(1.0f, 0.95f, 0.85f),
-            Intensity: 0.92f,
+            Direction: Vector3.Normalize(new(-0.56f, 0.38f, -0.73f)),
+            Color: new(0.94f, 0.89f, 0.84f),
+            Intensity: 0.66f,
             CastShadows: true,
             SkyVisibleOnly: true))
     {
-        SpecularIntensity = 0.28f,
-        SpecularPower = 28f
+        SpecularIntensity = 0.04f,
+        SpecularPower = 24f
     };
 
     private readonly HighwayRoute _route;
@@ -267,7 +285,38 @@ public sealed class GeneratedHighway : IMap
                 [UnderpassRoad] = objectDirectory + "passage-underpass.json",
                 [UnderpassShoulder] = objectDirectory + "passage-underpass-shoulder.json",
                 [UnderpassBarricade] = objectDirectory + "wall-underpass-barricade.json",
-                [UnderpassRoadCrate] = objectDirectory + "wall-underpass-road-crate.json"
+                [UnderpassRoadCrate] = objectDirectory + "wall-underpass-road-crate.json",
+                [BannerSprite] = objectDirectory + "sprite-banner-imperial.json",
+                [BannerImperial] = objectDirectory + "group-banner-imperial.json",
+                [TunnelBannerSprite] = objectDirectory + "sprite-tunnel-banner-wall.json",
+                [WallSconceSprite] = objectDirectory + "sprite-wall-sconce.json",
+                [TunnelDecorRight] = objectDirectory + "group-tunnel-decor-right.json",
+                [TunnelDecorLeft] = objectDirectory + "group-tunnel-decor-left.json",
+                [UnderpassDecorRight] = objectDirectory + "group-underpass-decor-right.json",
+                [UnderpassDecorLeft] = objectDirectory + "group-underpass-decor-left.json",
+                [ArchBannerSprite] = objectDirectory + "sprite-arch-banner.json",
+                [ArchBanner] = objectDirectory + "group-arch-banner.json",
+                [ChevronLeftSprite] = objectDirectory + "sprite-chevron-left.json",
+                [ChevronRightSprite] = objectDirectory + "sprite-chevron-right.json",
+                [ChevronLeft] = objectDirectory + "group-chevron-left.json",
+                [ChevronRight] = objectDirectory + "group-chevron-right.json",
+                [StatueEmperorSprite] = objectDirectory + "sprite-statue-emperor.json",
+                [StatueEmperor] = objectDirectory + "group-statue-emperor.json",
+                [StatueSaintSprite] = objectDirectory + "sprite-statue-saint.json",
+                [StatueSaint] = objectDirectory + "group-statue-saint.json",
+                [RoadsideShrineSprite] = objectDirectory + "sprite-roadside-shrine.json",
+                [RoadsideShrine] = objectDirectory + "group-roadside-shrine.json",
+                [SmokestackSprite] = objectDirectory + "sprite-smokestack.json",
+                [Smokestack] = objectDirectory + "group-smokestack.json",
+                [AirshipSprite] = objectDirectory + "sprite-airship.json",
+                [Airship] = objectDirectory + "group-airship.json",
+                [BrazierSprite] = objectDirectory + "sprite-brazier.json",
+                [Brazier] = objectDirectory + "group-brazier.json",
+                [TollKioskSprite] = objectDirectory + "sprite-toll-kiosk.json",
+                [TollKiosk] = objectDirectory + "group-toll-kiosk.json",
+                [TimingPylonSprite] = objectDirectory + "sprite-timing-pylon.json",
+                [TimingPylon] = objectDirectory + "group-timing-pylon.json",
+                [GantrySignSprite] = objectDirectory + "sprite-gantry-sign.json"
             },
             WorldMap = BuildWindow(route, InitialSection),
             Sky = new() { Texture = "textures/skyboxes/capital-city.jpg" },
@@ -320,11 +369,13 @@ public sealed class GeneratedHighway : IMap
         }
         var lights = BuildWindowLights(firstSection);
         var upperCells = BuildUpperCells(firstSection);
+        var sprites = _map.RendererMap.Sprites.Concat(BuildGantrySigns(firstSection, samples, opposing)).ToArray();
         return _map.RendererMap with
         {
             Textures = _textures,
+            Sprites = Array.AsReadOnly(sprites),
             UpperCells = Array.AsReadOnly(upperCells),
-            FogColor = new(.28f, .36f, .42f),
+            FogColor = new(0.24f, 0.24f, 0.26f),
             Lighting = HighwayLighting,
             Lights = Array.AsReadOnly(lights),
             RoadMarkings = Array.AsReadOnly(samples),
@@ -335,6 +386,30 @@ public sealed class GeneratedHighway : IMap
         };
     }
 
+    private IEnumerable<Sprite> BuildGantrySigns(long firstSection, Vector2[] road, Vector2[] opposing)
+    {
+        for (var offset = 0; offset < WindowLength; offset += SectionLength)
+        {
+            var section = firstSection + offset / SectionLength;
+            var seed = _route.SeedAt(section);
+            if (GetRampSection(seed, section) != null ||
+                !HasBoulevardArch(GetDistrict(seed, section), section, Mix(seed, section))) continue;
+
+            var front = offset + ArchFrontRow(section);
+            var rear = front + 2;
+            yield return GantrySign(road[front].X, front - .04f);
+            yield return GantrySign(opposing[rear].X, rear + .04f);
+        }
+    }
+
+    private static Sprite GantrySign(float x, float y) => new(new(x, y), GantrySignLayer, 0)
+    {
+        Kind = SpriteKind.PlaneNormalY | SpriteKind.FixedPlane,
+        Scale = new(2.65f, .88f),
+        Elevation = ArchSoffitZ + .10f,
+        Emissive = .78f
+    };
+
     private UpperCell[] BuildUpperCells(long firstSection)
     {
         var upper = new UpperCell[WindowWidth * WindowLength];
@@ -344,16 +419,19 @@ public sealed class GeneratedHighway : IMap
             var section = firstSection + offset / SectionLength;
             var seed = _route.SeedAt(section);
             var district = GetDistrict(seed, section);
-            if (district != District.Tunnel) continue;
+            var decoration = Mix(seed, section);
+            var hasArch = GetRampSection(seed, section) == null && HasBoulevardArch(district, section, decoration);
+            if (district != District.Tunnel && !hasArch) continue;
 
-            var style = GetTunnelStyle(seed, section);
+            var style = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
             var roadSection = GetRoadSection(seed, section);
             var opposingSection = GetOpposingSection(seed, section);
             for (var row = 0; row < SectionLength; row++)
             {
                 var y = offset + row;
                 if (y <= 0 || y >= WindowLength - 1) continue;
-                if (!IsCoveredRow(district, style, row)) continue;
+                var isArch = hasArch && IsArchRow(section, row);
+                if (!isArch && !IsCoveredRow(district, style, row)) continue;
 
                 var fraction = (row + .5f) / SectionLength;
                 var road = roadSection.Sample(fraction);
@@ -366,9 +444,26 @@ public sealed class GeneratedHighway : IMap
                 opposingLeft = Math.Min(EdgeTile(outerLeft - OuterShoulder),
                     (int)MathF.Floor(outerLeft - PillarClearance) - 1);
 
+                var rowBase = y * WindowWidth;
+                if (isArch)
+                {
+                    for (var x = 1; x < WindowWidth - 1; x++)
+                    {
+                        var outsideDist = x < opposingLeft ? opposingLeft - x : x > right ? x - right : 0;
+                        if (outsideDist > 3) continue;
+                        var isSupportWall = cells[x][y] is TunnelWall or PortalWall or StoneWall or IndustrialWall;
+                        var idx = rowBase + x;
+                        upper[idx] = outsideDist == 0
+                            ? (isSupportWall
+                                ? new(1f, 5.25f, _portalLintelMaterial, 0f)
+                                : new(ArchSoffitZ, 4.55f, _bridgeDeckMaterial, 0f))
+                            : new(1f, outsideDist <= 2 ? 8.4f : 5.85f, _portalLintelMaterial, 0f);
+                    }
+                    continue;
+                }
+
                 var distFromEnd = Math.Min(row, SectionLength - 1 - row);
                 var midX = (opposingLeft + right) * 0.5f;
-                var rowBase = y * WindowWidth;
                 for (var x = 1; x < WindowWidth - 1; x++)
                 {
                     var outsideDist = x < opposingLeft ? opposingLeft - x : x > right ? x - right : 0;
@@ -487,6 +582,8 @@ public sealed class GeneratedHighway : IMap
             var section = firstSection + offset / SectionLength;
             var seed = _route.SeedAt(section);
             var district = GetDistrict(seed, section);
+            var decoration = Mix(seed, section);
+            var hasArch = GetRampSection(seed, section) == null && HasBoulevardArch(district, section, decoration);
             var tunnelStyle = district == District.Tunnel ? GetTunnelStyle(seed, section) : default;
             var roadSection = GetRoadSection(seed, section);
             var opposingSection = GetOpposingSection(seed, section);
@@ -508,18 +605,66 @@ public sealed class GeneratedHighway : IMap
                         lights.Add(Light.Spot(
                             position: new(x + 0.5f, y + 0.5f, 2.35f),
                             direction: new(inwardX, 0f, -1f),
-                            color: new(1.0f, 0.78f, 0.42f),
-                            intensity: 1.25f,
-                            range: 11f,
+                            color: new(1.0f, 0.77f, 0.48f),
+                            intensity: 1.02f,
+                            range: 11.5f,
                             innerConeDegrees: 28f,
                             outerConeDegrees: 58f,
                             castShadows: false,
                             falloffRadius: 1.8f));
                     }
+                    else if (id == RoadsideShrine)
+                    {
+                        lights.Add(Light.Point(
+                            position: new(x + 0.5f, y + 0.5f, 2.35f),
+                            color: new(1.0f, 0.70f, 0.28f),
+                            intensity: 1.15f,
+                            range: 14f,
+                            castShadows: false,
+                            falloffRadius: 1.8f));
+                    }
+                    else if (id == Brazier)
+                    {
+                        lights.Add(Light.Point(
+                            position: new(x + 0.5f, y + 0.5f, 1.45f),
+                            color: new(1.0f, 0.48f, 0.14f),
+                            intensity: 1.18f,
+                            range: 12f,
+                            castShadows: false,
+                            falloffRadius: 1.5f));
+                    }
                     else if (id is Barricade or TunnelBarricade or UnderpassBarricade)
                     {
                         _barricadeBeacons.Add((section, new(x + 0.5f, y + 0.5f, 1.06f)));
                     }
+                }
+
+                if (hasArch && row == ArchFrontRow(section))
+                {
+                    var archLightColor = new Vector3(0.98f, 0.84f, 0.66f);
+                    var archZ = ArchSoffitZ - 0.08f;
+                    lights.Add(Light.Area(
+                        position: new(road.Center, y + 0.9f, archZ),
+                        normal: new(0f, 0f, -1f),
+                        size: new(MathF.Max(2.2f, road.HalfWidth * 1.4f), 1.6f),
+                        color: archLightColor,
+                        intensity: 0.82f,
+                        range: 13f,
+                        right: Vector3.UnitX,
+                        twoSided: true,
+                        castShadows: false,
+                        falloffRadius: 2.2f));
+                    lights.Add(Light.Area(
+                        position: new(opposing.Center, y + 0.9f, archZ),
+                        normal: new(0f, 0f, -1f),
+                        size: new(MathF.Max(1.8f, opposing.HalfWidth * 1.4f), 1.6f),
+                        color: archLightColor,
+                        intensity: 0.76f,
+                        range: 12f,
+                        right: Vector3.UnitX,
+                        twoSided: true,
+                        castShadows: false,
+                        falloffRadius: 2.2f));
                 }
 
                 if (district == District.Tunnel && IsCoveredRow(district, tunnelStyle, row))
@@ -530,21 +675,19 @@ public sealed class GeneratedHighway : IMap
                         TunnelStyle.Building => BuildingSoffitZ,
                         _ => 1f
                     };
-                    var sconceRow = tunnelStyle == TunnelStyle.Bridge
-                        ? row is 8 or 13 or 32 or 37
-                        : row % 6 == 3;
-                    if (sconceRow)
+                    if (IsTunnelDecorRow(tunnelStyle, row))
                     {
                         var sconceZ = tunnelStyle == TunnelStyle.Mountain ? 0.58f : 0.68f;
-                        var sconceColor = new Vector3(1.0f, 0.68f, 0.30f);
+                        var sconceColor = new Vector3(1.0f, 0.74f, 0.43f);
                         for (var x = 1; x < WindowWidth - 1; x++)
                         {
-                            var open = cells[x][y] is TunnelRoad or TunnelShoulder or UnderpassRoad or UnderpassShoulder;
+                            var open = cells[x][y] is TunnelRoad or TunnelShoulder or UnderpassRoad or UnderpassShoulder
+                                or TunnelDecorRight or TunnelDecorLeft or UnderpassDecorRight or UnderpassDecorLeft;
                             if (!open) continue;
                             if (cells[x + 1][y] is TunnelWall or PortalWall)
-                                lights.Add(Light.Point(new(x + 0.72f, y + 0.5f, sconceZ), sconceColor, 1.35f, 8.5f, castShadows: false, falloffRadius: 1.25f));
+                                lights.Add(Light.Point(new(x + 0.72f, y + 0.5f, sconceZ), sconceColor, 0.98f, 8.5f, castShadows: false, falloffRadius: 1.25f));
                             if (cells[x - 1][y] is TunnelWall or PortalWall)
-                                lights.Add(Light.Point(new(x + 0.28f, y + 0.5f, sconceZ), sconceColor, 1.35f, 8.5f, castShadows: false, falloffRadius: 1.25f));
+                                lights.Add(Light.Point(new(x + 0.28f, y + 0.5f, sconceZ), sconceColor, 0.98f, 8.5f, castShadows: false, falloffRadius: 1.25f));
                         }
                     }
 
@@ -553,7 +696,9 @@ public sealed class GeneratedHighway : IMap
                         : row % 12 == 6;
                     if (stripRow)
                     {
-                        var stripColor = new Vector3(1.0f, 0.88f, 0.68f);
+                        var stripColor = tunnelStyle == TunnelStyle.Mountain
+                            ? new Vector3(1.0f, 0.88f, 0.68f)
+                            : new Vector3(0.51f, 0.84f, 1.0f);
                         var stripLength = tunnelStyle == TunnelStyle.Bridge ? 2.2f : 1.0f;
                         var stripZ = ceilingZ - 0.08f;
                         lights.Add(Light.Area(
@@ -602,9 +747,16 @@ public sealed class GeneratedHighway : IMap
             var opposingRampSection = GetOpposingRampSection(seed, section);
             var obstacle = GetObstacle(seed, section);
             var decoration = Mix(seed, section);
+            var hasArch = rampSection == null && HasBoulevardArch(district, section, decoration);
+            var archFrontRow = ArchFrontRow(section);
             var lanternOffset = (int)(decoration % 3);
             var landmarkRow = 24 + (int)((decoration >> 4) % 8);
+            var secondaryRow = 12 + (int)((decoration >> 10) % 8);
             var landmarkSide = (decoration & 8) == 0 ? -1 : 1;
+            var shrineSide = section == 0 ? -1 : ((decoration & 16) == 0 ? -1 : 1);
+            var airshipRow = section == 0 ? 34 : 22;
+            var airshipSide = section == 0 ? -1 : ((decoration & 32) == 0 ? -1 : 1);
+            var boulevardMonument = (int)((decoration >> 6) % 3);
             for (var row = 0; row < SectionLength; row++)
             {
                 var y = offset + row;
@@ -629,19 +781,30 @@ public sealed class GeneratedHighway : IMap
                         (int)MathF.Floor(outerLeft - PillarClearance) - 1);
                 }
                 var landmarkX = landmarkSide < 0 ? opposingLeft - 5 : right + 5;
+                var oppositeLandmarkX = landmarkSide < 0 ? right + 5 : opposingLeft - 5;
+                var smokestackX = landmarkSide < 0 ? right + 6 : opposingLeft - 6;
+                var shrineX = shrineSide < 0 ? opposingLeft - 2 : right + 2;
+                var airshipX = airshipSide < 0 ? opposingLeft - 10 : right + 10;
                 var mainEdge = road.Center - road.HalfWidth;
                 var opposingEdge = opposing.Center + opposing.HalfWidth;
                 var medianWidth = mainEdge - opposingEdge;
                 var medianTile = (int)MathF.Floor((mainEdge + opposingEdge) / 2);
                 var covered = IsCoveredRow(district, tunnelStyle, row);
+                var isArch = hasArch && IsArchRow(section, row);
                 var elevated = covered && tunnelStyle != TunnelStyle.Mountain;
-                var roadId = covered ? (elevated ? UnderpassRoad : TunnelRoad) : Road;
-                var shoulderId = covered ? (elevated ? UnderpassShoulder : TunnelShoulder) : Shoulder;
+                var roadId = covered ? (elevated ? UnderpassRoad : TunnelRoad) : isArch ? UnderpassRoad : Road;
+                var shoulderId = covered ? (elevated ? UnderpassShoulder : TunnelShoulder) : isArch ? UnderpassShoulder : Shoulder;
                 var pillar = district == District.Boulevard && row is 10 or 34 ? Obelisk
                     : row % 12 == 3 + lanternOffset ? Lantern : 0;
                 var portal = IsPortalRow(district, tunnelStyle, row);
                 var wall = covered ? (portal ? PortalWall : TunnelWall)
+                    : isArch ? PortalWall
                     : district == District.Industrial ? IndustrialWall : StoneWall;
+                var isCurve = !covered && !isArch && ramp == null && MathF.Abs(roadSection.EndCenter - roadSection.StartCenter) > 4f;
+                var curveRight = roadSection.EndCenter > roadSection.StartCenter;
+                var isBrazierRow = hasArch && (section == 0 ? row == 43 : row is 18 or 21) ||
+                    district == District.Tunnel && tunnelStyle == TunnelStyle.Bridge && row is 4 or 17 or 28 or 41;
+                var isChevronRow = isCurve && row is 8 or 16 or 24 or 32 or 40;
                 for (var x = 0; x < WindowWidth; x++)
                 {
                     var highwayEdge = x == left || x == right;
@@ -656,14 +819,51 @@ public sealed class GeneratedHighway : IMap
                     }
                     if (!end && !onRamp && !onOpposingRamp && x == medianTile && medianWidth is > PaintedMedianLimit and < 6)
                     {
-                        cells[x][y] = covered ? wall : MedianBarrier;
+                        cells[x][y] = covered || isArch ? wall : MedianBarrier;
                         continue;
                     }
-                    if (!end && ramp == null && !covered && pillar != 0 &&
-                        (x == right || x == opposingLeft))
+                    if (!end && ramp == null && (x == right || x == opposingLeft))
                     {
-                        cells[x][y] = pillar;
-                        continue;
+                        if (isArch && row == archFrontRow)
+                        {
+                            cells[x][y] = ArchBanner;
+                            continue;
+                        }
+                        if (covered && !portal && IsTunnelDecorRow(tunnelStyle, row))
+                        {
+                            cells[x][y] = x == right
+                                ? (elevated ? UnderpassDecorRight : TunnelDecorRight)
+                                : (elevated ? UnderpassDecorLeft : TunnelDecorLeft);
+                            continue;
+                        }
+                        if (!covered && !isArch)
+                        {
+                            if (district == District.Boulevard && row == 21 && x == right)
+                            {
+                                cells[x][y] = TollKiosk;
+                                continue;
+                            }
+                            if (district is District.Boulevard or District.Industrial && row == 31)
+                            {
+                                cells[x][y] = TimingPylon;
+                                continue;
+                            }
+                            if (pillar != 0)
+                            {
+                                cells[x][y] = pillar;
+                                continue;
+                            }
+                            if (isBrazierRow)
+                            {
+                                cells[x][y] = Brazier;
+                                continue;
+                            }
+                            if (isChevronRow && (curveRight ? x == opposingLeft : x == right))
+                            {
+                                cells[x][y] = curveRight ? ChevronRight : ChevronLeft;
+                                continue;
+                            }
+                        }
                     }
                     if (!end && (onRamp || onOpposingRamp || onOpposing && (!onHighway || highwayEdge)))
                     {
@@ -672,15 +872,84 @@ public sealed class GeneratedHighway : IMap
                         cells[x][y] = outsideEdge ? shoulderId : roadId;
                         continue;
                     }
-                    if (!end && ramp == null && row == landmarkRow && x == landmarkX && district != District.Tunnel)
+                    if (!end && ramp == null && !covered && !isArch && x > 1 && x < WindowWidth - 2 &&
+                        (x < opposingLeft - 1 || x > right + 1))
                     {
-                        cells[x][y] = district == District.Industrial ? Bastion : Spire;
-                        continue;
+                        if (district == District.Boulevard && row == 26 && x == shrineX)
+                        {
+                            cells[x][y] = RoadsideShrine;
+                            continue;
+                        }
+                        if (district is District.Boulevard or District.Industrial &&
+                            row is 6 or 18 or 30 or 42 && (x == opposingLeft - 2 || x == right + 2))
+                        {
+                            cells[x][y] = BannerImperial;
+                            continue;
+                        }
+                        if (district == District.Boulevard)
+                        {
+                            if (section == 0)
+                            {
+                                if (row == 28 && x == opposingLeft - 5)
+                                {
+                                    cells[x][y] = StatueSaint;
+                                    continue;
+                                }
+                                if (row == 36 && x == right + 5)
+                                {
+                                    cells[x][y] = StatueEmperor;
+                                    continue;
+                                }
+                            }
+                            else
+                            {
+                                if (row == landmarkRow && x == landmarkX)
+                                {
+                                    cells[x][y] = boulevardMonument switch
+                                    {
+                                        0 => StatueEmperor,
+                                        1 => StatueSaint,
+                                        _ => Spire
+                                    };
+                                    continue;
+                                }
+                                if (row == secondaryRow && x == oppositeLandmarkX)
+                                {
+                                    cells[x][y] = boulevardMonument switch
+                                    {
+                                        0 => StatueSaint,
+                                        1 => Spire,
+                                        _ => StatueEmperor
+                                    };
+                                    continue;
+                                }
+                            }
+                        }
+                        else if (district == District.Industrial)
+                        {
+                            if (row == landmarkRow && x == landmarkX)
+                            {
+                                cells[x][y] = Bastion;
+                                continue;
+                            }
+                            if (row is 16 or 38 && x == smokestackX)
+                            {
+                                cells[x][y] = Smokestack;
+                                continue;
+                            }
+                        }
+                        if (district is District.Boulevard or District.Industrial &&
+                            (section == 0 || (decoration & 3) == 0) &&
+                            row == airshipRow && x == airshipX && x > 2 && x < WindowWidth - 3)
+                        {
+                            cells[x][y] = Airship;
+                            continue;
+                        }
                     }
                     if (end || x < left || x > right)
                     {
                         var median = x > opposingRight && x < left && left - opposingRight <= 6;
-                        cells[x][y] = !end && median && !covered ? MedianBarrier : wall;
+                        cells[x][y] = !end && median && !covered && !isArch ? MedianBarrier : wall;
                         continue;
                     }
 
@@ -842,6 +1111,18 @@ public sealed class GeneratedHighway : IMap
         district == District.Tunnel && (style == TunnelStyle.Bridge
             ? row is 6 or 15 or 30 or 39
             : row == 0 || row == SectionLength - 1);
+
+    private static bool HasBoulevardArch(District district, long section, ulong decoration) =>
+        district == District.Boulevard &&
+        (section == 0 || section > 0 && SlotAt(section) < ExitSlot && (decoration & 1) == 0);
+
+    private static int ArchFrontRow(long section) => section == 0 ? 44 : 19;
+
+    private static bool IsArchRow(long section, int row) =>
+        section == 0 ? row is 44 or 45 : row is 19 or 20;
+
+    private static bool IsTunnelDecorRow(TunnelStyle style, int row) =>
+        style == TunnelStyle.Bridge ? row is 8 or 13 or 32 or 37 : row % 6 == 3;
 
     // Use integer mixing so the same seed and section work across processes and runtimes.
     private static ulong Mix(int seed, long section)

@@ -42,6 +42,15 @@ internal static class GeneratedHighwayChecks
             "Changing the seed did not vary the starting highway window.");
         Check(map.RendererMap.Sky is { } sky && File.Exists(Path.Combine(contentRoot, sky.Texture)),
             "The generated highway sky texture is missing.");
+        var gantry = await source.ReadJsonAsync<SpriteDefinition>("objects/highway/sprite-gantry-sign.json");
+        var openingSigns = map.RendererMap.Sprites.Where(sprite => sprite.TextureLayer == gantry.TextureLayer &&
+            sprite.Position.Y >= map.Spawn.Y &&
+            sprite.Position.Y < (MathF.Floor(map.Spawn.Y / GeneratedHighway.SectionLength) + 1) *
+                GeneratedHighway.SectionLength).ToArray();
+        Check(openingSigns.Length == 2 &&
+            openingSigns[0].Position.X > openingSigns[1].Position.X &&
+            openingSigns.All(sign => sign.Elevation + .5f - sign.Scale.Y / 2 > 1.9f),
+            "The opening gantry needs a clear overhead sign for each carriageway.");
         var assets = loaded.Character.AddTextures(textures).Layers.Values.OfType<string>()
             .Concat(map.Music!.Tracks)
             .Concat(sound.Sfx.Clips.Values.SelectMany(paths => paths))
@@ -98,6 +107,14 @@ internal static class GeneratedHighwayChecks
 
         var laneCounts = new HashSet<int>();
         var tunnelStyles = new HashSet<GeneratedHighway.TunnelStyle>();
+        var seenObjects = new HashSet<int>();
+        void RecordObjects(int[][] grid)
+        {
+            foreach (var column in grid)
+                foreach (var cell in column)
+                    seenObjects.Add(cell);
+        }
+        RecordObjects(initialLayout);
         var centerObstaclePassed = false;
         var previousMarkings = map.RendererMap.RoadMarkings;
         var previousOpposing = map.RendererMap.OpposingRoadMarkings;
@@ -156,6 +173,7 @@ internal static class GeneratedHighwayChecks
                     ReferenceEquals(map.NavigationMap, navigation),
                 "Streaming replaced the navigation binding or changed the highway window capacity.");
             var layout = map.WorldMap;
+            RecordObjects(layout);
             Check(previousLayout.Zip(layout).All(columns => columns.First
                     .Skip(GeneratedHighway.SectionLength + 1).Take(sharedRows)
                     .SequenceEqual(columns.Second.Skip(1).Take(sharedRows))),
@@ -186,6 +204,22 @@ internal static class GeneratedHighwayChecks
         Check(laneCounts.SetEquals([2, 3, 4]), "Generated highways did not vary between two, three, and four lanes.");
         Check(tunnelStyles.SetEquals([GeneratedHighway.TunnelStyle.Building, GeneratedHighway.TunnelStyle.Bridge, GeneratedHighway.TunnelStyle.Mountain]),
             "Generated highways did not showcase all three overhead archetypes (Building, Bridge, Mountain).");
+        var requiredScenery = new[]
+        {
+            "group-banner-imperial.json", "group-arch-banner.json", "group-chevron-left.json", "group-chevron-right.json",
+            "group-statue-emperor.json", "group-statue-saint.json", "group-roadside-shrine.json",
+            "group-smokestack.json", "group-airship.json", "group-brazier.json",
+            "group-toll-kiosk.json", "group-timing-pylon.json"
+        };
+        foreach (var file in requiredScenery)
+        {
+            var group = await source.ReadJsonAsync<SpriteGroupDefinition>("objects/highway/" + file);
+            Check(seenObjects.Contains(group.Id), $"Generated highway never placed {file} (id {group.Id}).");
+        }
+        var tunnelDecor = await source.ReadJsonAsync<SpriteGroupDefinition>("objects/highway/group-tunnel-decor-right.json");
+        var underpassDecor = await source.ReadJsonAsync<SpriteGroupDefinition>("objects/highway/group-underpass-decor-right.json");
+        Check(seenObjects.Contains(tunnelDecor.Id) && seenObjects.Contains(underpassDecor.Id),
+            "Generated highway did not place wall banners and glowing sconces inside tunnels and underpasses.");
         var restarted = await loader.LoadHighwayAsync(seed);
         var spawn = restarted.Map.Spawn;
         Check(restarted.Map.Seed == seed && restarted.Map.FirstSection == initialSection && restarted.Map.Revision == initialRevision &&

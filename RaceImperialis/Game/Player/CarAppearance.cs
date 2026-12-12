@@ -11,25 +11,31 @@ public sealed class CarAppearance : ICharacterAppearance
 
     public CarAppearance(SpriteDefinition definition, CarSettings settings)
     {
-        if (string.IsNullOrWhiteSpace(definition.Texture) || definition.Atlas is not { Directions: 8, Frames.Length: 8 } ||
-            definition.Atlas.Frames.Any(frame => frame.Width <= 0 || frame.Height <= 0))
-            throw new InvalidDataException("Car character needs a texture and eight directional frames.");
+        if (string.IsNullOrWhiteSpace(definition.Texture) ||
+            definition.Atlas is not { Directions: >= 1, Frames.Length: > 0 } atlas ||
+            atlas.Directions != atlas.Frames.Length ||
+            atlas.Frames.Any(frame => frame.Width <= 0 || frame.Height <= 0))
+            throw new InvalidDataException("Car character needs a texture and one frame per directional view.");
         _definition = definition;
         _settings = settings;
     }
 
     public TextureCatalog AddTextures(TextureCatalog scene)
     {
+        var atlas = _definition.Atlas!;
+        var directions = (uint)atlas.Directions;
         var layers = scene.Layers.ToDictionary();
         var frames = scene.Frames.ToDictionary();
         uint first = 0;
-        while (first + 8 <= TextureCatalog.MaxLayers && Enumerable.Range(0, 8).Any(i => layers.ContainsKey(first + (uint)i))) first++;
-        if (first + 8 > TextureCatalog.MaxLayers) throw new InvalidDataException("Scene needs eight free layers for the car.");
+        while (first + directions <= TextureCatalog.MaxLayers &&
+            Enumerable.Range(0, atlas.Directions).Any(i => layers.ContainsKey(first + (uint)i))) first++;
+        if (first + directions > TextureCatalog.MaxLayers)
+            throw new InvalidDataException($"Scene needs {directions} free layers for the car.");
         FirstLayer = first;
-        for (uint i = 0; i < 8; i++)
+        for (uint i = 0; i < directions; i++)
         {
             layers.Add(first + i, _definition.Texture);
-            frames.Add(first + i, _definition.Atlas!.Frames[i]);
+            frames.Add(first + i, atlas.Frames[i]);
         }
         return new TextureCatalog(layers, frames);
     }
@@ -38,17 +44,13 @@ public sealed class CarAppearance : ICharacterAppearance
     {
         var body = actor.Transform;
         var heading = MathF.Atan2(body.Rotation.Y, body.Rotation.X);
-        var selector = new Sprite(body.Position, FirstLayer, 0) { Atlas = _definition.Atlas, RotationDegrees = heading * 180 / MathF.PI };
-        var frameIndex = selector.ViewFrame(observer);
-        // Match the selected frame's fixed plane, without continuously stretching
-        // its width as the observer moves within this directional sector.
-        var angle = frameIndex * MathF.Tau / 8;
-        var width = _settings.Width * MathF.Abs(MathF.Cos(angle)) + _settings.Length * MathF.Abs(MathF.Sin(angle));
-        var frame = _definition.Atlas!.Frames[frameIndex];
-        var height = _settings.Height;
+        // Preserve each directional frame's natural pixel aspect ratio instead of
+        // stretching or squishing the car horizontally into a fixed aspect box.
+        var front = _definition.Atlas!.Frames[0];
+        var height = MathF.Min(_settings.Height, _settings.Width * front.Height / front.Width);
         return new Sprite(body.Position, FirstLayer, 0)
         {
-            Scale = new(width * frame.Height / frame.Width, height), Elevation = (height - 1) * .5f - .005f,
+            Scale = new(height, height), Elevation = (height - 1) * .5f - .005f,
             Atlas = _definition.Atlas, RotationDegrees = heading * 180 / MathF.PI, FacingCamera = false
         };
     }

@@ -5,10 +5,10 @@
   "collides": true,
   "passageId": 3000,
   "textures": {
-    "north": "textures/highway/barricade.svg",
-    "east": "textures/highway/barricade.svg",
-    "south": "textures/highway/barricade.svg",
-    "west": "textures/highway/barricade.svg"
+    "north": "textures/highway/barricade.png",
+    "east": "textures/highway/barricade.png",
+    "south": "textures/highway/barricade.png",
+    "west": "textures/highway/barricade.png"
   },
   "impactMaterial": "metal"
 }

@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3060,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3002,
+  "texture": "textures/highway/city/smokestack-tower.png",
+  "textureLayer": 56,
+  "emissive": 0.22
+}

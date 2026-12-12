@@ -5,10 +5,10 @@
   "collides": true,
   "passageId": 3002,
   "textures": {
-    "north": "textures/highway/building-facade.svg",
-    "east": "textures/highway/building-facade.svg",
-    "south": "textures/highway/building-facade.svg",
-    "west": "textures/highway/building-facade.svg"
+    "north": "textures/highway/building-facade.png",
+    "east": "textures/highway/building-facade.png",
+    "south": "textures/highway/building-facade.png",
+    "west": "textures/highway/building-facade.png"
   },
   "impactMaterial": "hard"
 }

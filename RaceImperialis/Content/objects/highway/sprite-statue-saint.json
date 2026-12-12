@@ -1,0 +1,9 @@
+{
+  "type": "sprite",
+  "id": 3056,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3002,
+  "texture": "textures/highway/city/statue-saint.png",
+  "textureLayer": 54
+}

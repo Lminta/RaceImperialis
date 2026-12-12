@@ -1,0 +1,9 @@
+{
+  "type": "sprite",
+  "id": 3040,
+  "raycastTransparent": true,
+  "collides": false,
+  "passageId": 3002,
+  "texture": "textures/highway/banner-imperial.png",
+  "textureLayer": 48
+}

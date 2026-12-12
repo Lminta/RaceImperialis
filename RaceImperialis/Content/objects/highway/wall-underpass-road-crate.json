@@ -5,10 +5,10 @@
   "collides": true,
   "passageId": 3031,
   "textures": {
-    "north": "textures/highway/road-crate.svg",
-    "east": "textures/highway/road-crate.svg",
-    "south": "textures/highway/road-crate.svg",
-    "west": "textures/highway/road-crate.svg"
+    "north": "textures/highway/road-crate.png",
+    "east": "textures/highway/road-crate.png",
+    "south": "textures/highway/road-crate.png",
+    "west": "textures/highway/road-crate.png"
   },
   "impactMaterial": "metal"
 }

@@ -4,7 +4,7 @@
   "raycastTransparent": true,
   "collides": false,
   "passageId": 3002,
-  "texture": "textures/highway/lantern.svg",
-  "emissive": 0.7,
+  "texture": "textures/highway/lantern.png",
+  "emissive": 0.58,
   "textureLayer": 0
 }

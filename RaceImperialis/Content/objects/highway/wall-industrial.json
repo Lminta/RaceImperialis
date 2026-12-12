@@ -5,10 +5,10 @@
   "collides": true,
   "passageId": 3002,
   "textures": {
-    "north": "textures/highway/industrial-wall.svg",
-    "east": "textures/highway/industrial-wall.svg",
-    "south": "textures/highway/industrial-wall.svg",
-    "west": "textures/highway/industrial-wall.svg"
+    "north": "textures/highway/industrial-wall.png",
+    "east": "textures/highway/industrial-wall.png",
+    "south": "textures/highway/industrial-wall.png",
+    "west": "textures/highway/industrial-wall.png"
   },
   "impactMaterial": "metal"
 }

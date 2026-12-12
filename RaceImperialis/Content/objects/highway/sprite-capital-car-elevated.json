@@ -1,0 +1,111 @@
+{
+  "type": "sprite",
+  "id": 3104,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3000,
+  "texture": "textures/highway/car/capital-car-elevated-atlas.png",
+  "textureLayer": 110,
+  "facingCamera": false,
+  "atlas": {
+    "directions": 16,
+    "frames": [
+      {
+        "x": 148,
+        "y": 8,
+        "width": 142,
+        "height": 160
+      },
+      {
+        "x": 535,
+        "y": 8,
+        "width": 247,
+        "height": 160
+      },
+      {
+        "x": 946,
+        "y": 8,
+        "width": 302,
+        "height": 160
+      },
+      {
+        "x": 1358,
+        "y": 8,
+        "width": 357,
+        "height": 160
+      },
+      {
+        "x": 8,
+        "y": 184,
+        "width": 423,
+        "height": 160
+      },
+      {
+        "x": 456,
+        "y": 184,
+        "width": 405,
+        "height": 160
+      },
+      {
+        "x": 918,
+        "y": 184,
+        "width": 358,
+        "height": 160
+      },
+      {
+        "x": 1388,
+        "y": 184,
+        "width": 297,
+        "height": 160
+      },
+      {
+        "x": 131,
+        "y": 360,
+        "width": 176,
+        "height": 160
+      },
+      {
+        "x": 510,
+        "y": 360,
+        "width": 297,
+        "height": 160
+      },
+      {
+        "x": 918,
+        "y": 360,
+        "width": 358,
+        "height": 160
+      },
+      {
+        "x": 1334,
+        "y": 360,
+        "width": 405,
+        "height": 160
+      },
+      {
+        "x": 8,
+        "y": 536,
+        "width": 423,
+        "height": 160
+      },
+      {
+        "x": 480,
+        "y": 536,
+        "width": 357,
+        "height": 160
+      },
+      {
+        "x": 946,
+        "y": 536,
+        "width": 302,
+        "height": 160
+      },
+      {
+        "x": 1413,
+        "y": 536,
+        "width": 247,
+        "height": 160
+      }
+    ]
+  }
+}

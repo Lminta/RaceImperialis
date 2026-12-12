@@ -1,0 +1,11 @@
+{
+  "type": "sprite",
+  "id": 3050,
+  "raycastTransparent": true,
+  "collides": false,
+  "passageId": 3002,
+  "texture": "textures/highway/chevron-left.png",
+  "textureLayer": 51,
+  "planeAxis": "y",
+  "emissive": 0.85
+}

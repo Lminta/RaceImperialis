@@ -4,7 +4,7 @@
   "raycastTransparent": true,
   "collides": false,
   "passageId": 3002,
-  "texture": "textures/highway/median-wall.svg",
+  "texture": "textures/highway/median-wall.png",
   "textureLayer": 4,
   "planeAxis": "x"
 }

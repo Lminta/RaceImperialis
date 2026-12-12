@@ -117,12 +117,16 @@ public sealed class GameScene : IScene
         var sine = MathF.Sin(shake.X);
         direction = new(direction.X * cosine - direction.Y * sine, direction.X * sine + direction.Y * cosine);
         var plane = new Vector2(direction.Y, -direction.X) * camera.Plane.Length();
-        Sprite? sprite = camera.ThirdPerson && carView.Distance > .35f ? Character.CreateSprite(car, carView.Position) : null;
+        var highwayAppearance = Character as HighwayCarAppearance;
+        Sprite? sprite = camera.ThirdPerson && carView.Distance > .35f
+            ? highwayAppearance?.CreatePlayerSprite(car, carView) ?? Character.CreateSprite(car, carView.Position)
+            : null;
         return new(carView.Position, direction, plane, map, car.Look.Pitch + shake.Y, carView.Elevation, sprite)
         {
             AspectRatio = _aspectRatio,
-            Traffic = Traffic != null && Character is HighwayCarAppearance appearance
-                ? Traffic.Vehicles.Select(vehicle => appearance.CreateTrafficSprite(vehicle.Car, carView.Position)).ToArray() : [],
+            PlayerShadow = sprite != null ? highwayAppearance?.CreatePlayerShadow(car) : null,
+            Traffic = Traffic != null && highwayAppearance != null
+                ? Traffic.Vehicles.Select(vehicle => highwayAppearance.CreateTrafficSprite(vehicle, carView.Position)).ToArray() : [],
             DynamicLights = BuildDynamicLights(car, carView.Position),
             FirstPerson = camera.ThirdPerson ? default : new(FirstPersonViewKind.Cockpit,
                 -Math.Clamp(car.Controller.SteeringAngle / (car.Settings.MaxSteeringDegrees * MathF.PI / 180), -1, 1)

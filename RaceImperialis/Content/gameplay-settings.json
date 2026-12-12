@@ -29,7 +29,7 @@
     "steeringRateDegrees": 40,
     "steeringReturnDegrees": 80,
     "angularResponse": 5,
-    "cameraFollowDistance": 1.5,
+    "cameraFollowDistance": 1.95,
     "cameraElevation": 0.25,
     "mouseSensitivity": 0.0025,
     "cameraRecenterDelay": 1,

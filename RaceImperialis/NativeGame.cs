@@ -176,6 +176,8 @@ public static class NativeGame
                         {
                             highwayDriver!.Update(game.Scene);
                             if (frames == 12) input.Keyboard.Press("KeyV");
+                            if (frames == 18)
+                                game.Scene.Player.Look.Update(0, new(-250, 180), game.Scene.Player.Settings);
                             if (frames == 70) settings.ColumnInterlaceFactor = 2;
                             if (frames == 240) settings.ColumnInterlaceFactor = 3;
                             var position = game.Scene.Player.Transform.Position;
@@ -268,6 +270,11 @@ public static class NativeGame
                                 if (game.Scene.CaptureFrame().Traffic.Count == 0)
                                     throw new InvalidOperationException("No traffic cars were available to render.");
                                 renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-chase.png"), ui.Bitmap);
+                            }
+                            if (frames == 19)
+                            {
+                                renderer.SaveScreenshot(Path.Combine(smokeArtifacts, "highway-elevated-chase.png"), ui.Bitmap);
+                                game.Scene.Player.Look.Reset();
                             }
                             if (captureTunnel)
                             {

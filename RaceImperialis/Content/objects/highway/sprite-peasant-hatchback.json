@@ -1,0 +1,111 @@
+{
+  "type": "sprite",
+  "id": 3103,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3000,
+  "texture": "textures/highway/car/peasant-hatchback-atlas.png",
+  "textureLayer": 94,
+  "facingCamera": false,
+  "atlas": {
+    "directions": 16,
+    "frames": [
+      {
+        "x": 82,
+        "y": 8,
+        "width": 182,
+        "height": 160
+      },
+      {
+        "x": 389,
+        "y": 8,
+        "width": 262,
+        "height": 160
+      },
+      {
+        "x": 718,
+        "y": 8,
+        "width": 298,
+        "height": 160
+      },
+      {
+        "x": 1052,
+        "y": 8,
+        "width": 325,
+        "height": 160
+      },
+      {
+        "x": 11,
+        "y": 184,
+        "width": 325,
+        "height": 160
+      },
+      {
+        "x": 355,
+        "y": 184,
+        "width": 331,
+        "height": 160
+      },
+      {
+        "x": 714,
+        "y": 184,
+        "width": 307,
+        "height": 160
+      },
+      {
+        "x": 1083,
+        "y": 184,
+        "width": 263,
+        "height": 160
+      },
+      {
+        "x": 84,
+        "y": 360,
+        "width": 178,
+        "height": 160
+      },
+      {
+        "x": 389,
+        "y": 360,
+        "width": 263,
+        "height": 160
+      },
+      {
+        "x": 714,
+        "y": 360,
+        "width": 307,
+        "height": 160
+      },
+      {
+        "x": 1049,
+        "y": 360,
+        "width": 331,
+        "height": 160
+      },
+      {
+        "x": 11,
+        "y": 536,
+        "width": 325,
+        "height": 160
+      },
+      {
+        "x": 358,
+        "y": 536,
+        "width": 325,
+        "height": 160
+      },
+      {
+        "x": 718,
+        "y": 536,
+        "width": 298,
+        "height": 160
+      },
+      {
+        "x": 1083,
+        "y": 536,
+        "width": 262,
+        "height": 160
+      }
+    ]
+  }
+}

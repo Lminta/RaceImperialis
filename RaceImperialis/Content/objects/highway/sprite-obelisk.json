@@ -4,6 +4,6 @@
   "raycastTransparent": true,
   "collides": false,
   "passageId": 3002,
-  "texture": "textures/highway/obelisk.svg",
+  "texture": "textures/highway/obelisk.png",
   "textureLayer": 1
 }

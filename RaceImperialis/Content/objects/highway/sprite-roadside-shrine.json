@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3058,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3002,
+  "texture": "textures/highway/roadside-shrine.png",
+  "textureLayer": 55,
+  "emissive": 0.33
+}

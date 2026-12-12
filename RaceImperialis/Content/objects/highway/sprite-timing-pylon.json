@@ -1,0 +1,10 @@
+{
+  "type": "sprite",
+  "id": 3068,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3002,
+  "texture": "textures/highway/timing-pylon.png",
+  "textureLayer": 76,
+  "emissive": 0.32
+}

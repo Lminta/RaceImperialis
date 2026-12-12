@@ -5,10 +5,10 @@
   "collides": true,
   "passageId": 3002,
   "textures": {
-    "north": "textures/highway/portal-lintel.svg",
-    "east": "textures/highway/portal-lintel.svg",
-    "south": "textures/highway/portal-lintel.svg",
-    "west": "textures/highway/portal-lintel.svg"
+    "north": "textures/highway/portal-lintel.png",
+    "east": "textures/highway/portal-lintel.png",
+    "south": "textures/highway/portal-lintel.png",
+    "west": "textures/highway/portal-lintel.png"
   },
   "impactMaterial": "hard"
 }

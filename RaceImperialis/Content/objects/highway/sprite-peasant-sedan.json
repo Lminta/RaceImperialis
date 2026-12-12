@@ -1,0 +1,111 @@
+{
+  "type": "sprite",
+  "id": 3102,
+  "raycastTransparent": true,
+  "collides": true,
+  "passageId": 3000,
+  "texture": "textures/highway/car/peasant-sedan-atlas.png",
+  "textureLayer": 78,
+  "facingCamera": false,
+  "atlas": {
+    "directions": 16,
+    "frames": [
+      {
+        "x": 135,
+        "y": 8,
+        "width": 197,
+        "height": 160
+      },
+      {
+        "x": 546,
+        "y": 8,
+        "width": 312,
+        "height": 160
+      },
+      {
+        "x": 977,
+        "y": 8,
+        "width": 385,
+        "height": 160
+      },
+      {
+        "x": 1422,
+        "y": 8,
+        "width": 432,
+        "height": 160
+      },
+      {
+        "x": 8,
+        "y": 184,
+        "width": 452,
+        "height": 160
+      },
+      {
+        "x": 485,
+        "y": 184,
+        "width": 433,
+        "height": 160
+      },
+      {
+        "x": 969,
+        "y": 184,
+        "width": 401,
+        "height": 160
+      },
+      {
+        "x": 1486,
+        "y": 184,
+        "width": 304,
+        "height": 160
+      },
+      {
+        "x": 140,
+        "y": 360,
+        "width": 188,
+        "height": 160
+      },
+      {
+        "x": 550,
+        "y": 360,
+        "width": 304,
+        "height": 160
+      },
+      {
+        "x": 969,
+        "y": 360,
+        "width": 401,
+        "height": 160
+      },
+      {
+        "x": 1421,
+        "y": 360,
+        "width": 433,
+        "height": 160
+      },
+      {
+        "x": 8,
+        "y": 536,
+        "width": 452,
+        "height": 160
+      },
+      {
+        "x": 486,
+        "y": 536,
+        "width": 432,
+        "height": 160
+      },
+      {
+        "x": 977,
+        "y": 536,
+        "width": 385,
+        "height": 160
+      },
+      {
+        "x": 1482,
+        "y": 536,
+        "width": 312,
+        "height": 160
+      }
+    ]
+  }
+}

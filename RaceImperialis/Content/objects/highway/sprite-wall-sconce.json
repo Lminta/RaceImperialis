@@ -1,0 +1,11 @@
+{
+  "type": "sprite",
+  "id": 3043,
+  "raycastTransparent": true,
+  "collides": false,
+  "passageId": 3005,
+  "texture": "textures/highway/wall-sconce.png",
+  "textureLayer": 50,
+  "planeAxis": "x",
+  "emissive": 0.66
+}
