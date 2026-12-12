@@ -70,7 +70,15 @@ public sealed class GraphicsOptions : IValidatableObject
             FovDegrees = FovDegrees, RenderDistance = RenderDistance, FogStartDistance = FogStartDistance,
             MaxMapWidth = capacities?.MaxMapWidth ?? 512, MaxMapHeight = capacities?.MaxMapHeight ?? 512
         };
+        LimitHighwayDistance(settings);
         settings.Validate();
         return settings;
+    }
+
+    internal static void LimitHighwayDistance(RendererSettings settings)
+    {
+        if (settings.RenderDistance <= GeneratedHighway.MaxRenderDistance) return;
+        settings.RenderDistance = GeneratedHighway.MaxRenderDistance;
+        settings.FogStartDistance = Math.Min(settings.FogStartDistance, settings.RenderDistance - 1);
     }
 }

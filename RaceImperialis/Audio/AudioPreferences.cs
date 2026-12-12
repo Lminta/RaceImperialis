@@ -1,11 +1,10 @@
-using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
-
 namespace RaceImperialis.Audio;
 
 public sealed class AudioPreferences(SoundSettings defaults, string path)
 {
+    private readonly PreferenceFile _file = new(path, "AUDIO");
     private readonly SoundSettings _defaults = AudioOptions.From(defaults).ApplyTo(defaults);
+
     public SoundSettings Current { get; private set; } = AudioOptions.From(defaults).ApplyTo(defaults);
     public AudioOptions Defaults => AudioOptions.From(_defaults);
 
@@ -14,26 +13,13 @@ public sealed class AudioPreferences(SoundSettings defaults, string path)
         Current = options.ApplyTo(Current);
     }
 
-    public async Task LoadAsync()
-    {
-        try
-        {
-            var json = File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
-            if (json == null) return;
-            var saved = JsonSerializer.Deserialize<AudioOptions>(json, JsonSerializerOptions.Web);
-            if (saved != null) Current = saved.ApplyTo(Current);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ValidationException or ArgumentException or InvalidDataException)
-        {
-            Console.WriteLine("[AUDIO] Saved preferences unavailable; using audio-settings.json.");
-        }
-    }
+    public Task LoadAsync() => _file.LoadAsync(Defaults, Apply);
 
-    public async Task SaveAsync()
+    public Task SaveAsync() => _file.SaveAsync(AudioOptions.From(Current));
+
+    internal async Task SaveAndApplyAsync(SoundSettings next)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var temporary = path + ".tmp";
-        await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(AudioOptions.From(Current), JsonSerializerOptions.Web));
-        File.Move(temporary, path, overwrite: true);
+        await _file.SaveAsync(AudioOptions.From(next)).ConfigureAwait(false);
+        Current = next;
     }
 }

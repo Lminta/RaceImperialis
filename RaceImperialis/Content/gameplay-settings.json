@@ -4,6 +4,12 @@
     "duskSeconds": 55,
     "timeScale": 1
   },
+  "traffic": {
+    "vehiclesPerDirection": 14,
+    "minimumCruiseKph": 64,
+    "maximumCruiseKph": 96,
+    "spawnSpacing": 21
+  },
   "cameraShake": {
     "mudAmplitude": 0.004,
     "mudEntryDelay": 0.1,

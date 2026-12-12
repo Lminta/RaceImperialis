@@ -8,9 +8,11 @@ Each run starts in evening, passes through dusk, and continues into night. The s
 
 Set `dayCycle.eveningSeconds` and `dayCycle.duskSeconds` in [gameplay-settings.json](RaceImperialis/Content/gameplay-settings.json) to set when each transition becomes due. The defaults are 75 and 55 seconds. `dayCycle.timeScale` multiplies active driving time. Use `2` to halve both timers or `0` to stay in evening. Each new phase starts its timer after the tunnel swap. Pausing stops the clock and restarting returns to evening.
 
+The `traffic` section of the same file controls the vehicle cap per direction, the cruise speed range in km/h, and the minimum spawn spacing in blocks. The [Capital Highway map asset](RaceImperialis/Content/maps/capital-highway.json) defines its object palette and music playlist.
+
 See the [game design document](GAME_DESIGN.md) for the setting, intended gameplay loop, and ideas under consideration.
 
-## Run on Windows
+## Run on Windows or Linux
 
 ```sh
 git clone --recurse-submodules https://github.com/Lminta/RaceImperialis.git
@@ -18,7 +20,7 @@ cd RaceImperialis
 dotnet run --project RaceImperialis/RaceImperialis.csproj
 ```
 
-The Windows build uses SDL3 and selects D3D12 or Vulkan. A compatible GPU and driver and the .NET 10 SDK are required. The default runtime target is `win-x64`.
+The game uses SDL3 and requires the .NET 10 SDK and a compatible GPU and driver. The project defaults to `win-x64` on Windows and `linux-x64` on Linux. Windows can use D3D12 or Vulkan. Linux uses Vulkan.
 
 The game launches to the main menu (Start, Options, Exit). W accelerates; S brakes then reverses; A/D or arrows steer; Space brakes; V changes camera; mouse movement orbits the chase camera; R restarts. Esc opens the pause menu (Continue, Restart, Options, Exit) and releases the mouse; losing window focus also opens the pause menu. Menus also support Tab, arrow keys, and Enter.
 
@@ -36,8 +38,9 @@ Distribute the complete output directory, including `Content` and native librari
 
 ## Projects
 
-- `RaceImperialis/`: Windows entry point, game source, and `Content/` assets.
-- `RaceImperialis/Core/`: game library used by the Windows application and tests.
+- `RaceImperialis/Native/` owns SDL startup, window input, game presentation, and GPU smoke scenarios.
+- `RaceImperialis/Core/` builds the portable game library from `Game/` and `Audio/`. The highway, menu, presentation, and settings modules live under `Game/`.
+- `RaceImperialis/Content/` holds the game's assets and default settings.
 - `Engine/`: WolfSlop submodule with a portable core and native SDL provider.
 - `Tests/`: game, asset, preferences, native UI, and shader-consistency checks.
 
@@ -56,7 +59,7 @@ dotnet run --project RaceImperialis/RaceImperialis.csproj -- --highway-smoke-tes
 dotnet run --project RaceImperialis/RaceImperialis.csproj -- --day-cycle-smoke-test --gpu=vulkan
 ```
 
-The GPU smoke test opens a real window and exercises highway driving, cameras, column modes, resolution changes, menu pause, same-seed restart, and GPU readback. The extended highway smoke test also checks streaming, traffic, junctions, and scenery. It exits automatically and saves screenshots in `artifacts/native-<driver>/`. Smoke tests automatically use the first non-primary monitor when available. Their windows do not take focus or capture the mouse/keyboard; driving uses synthetic input. Run GPU tests sequentially to avoid competing GPU load. `--display=2` explicitly chooses the second monitor (numbered from 1); `--list-displays` lists monitor names and bounds. `--gpu-debug` enables SDL GPU validation; `--gpu=direct3d12` or `--gpu=vulkan` selects a backend.
+The GPU smoke test opens a real window and exercises highway driving, cameras, column modes, resolution changes, menu pause, same-seed restart, and GPU readback. The extended highway smoke test also checks streaming, traffic, junctions, and scenery. It exits automatically and saves screenshots in `artifacts/native-<driver>/`. Smoke tests request the first non-primary monitor and use non-focusable windows with synthetic input. Run GPU tests sequentially to avoid competing GPU load. Use `--display=2` to request the second monitor or `--list-displays` to list display names and bounds. On Wayland, the compositor controls window placement. Use `--gpu-debug` to enable SDL GPU validation and `--gpu=direct3d12` or `--gpu=vulkan` to select a backend.
 
 The day-cycle smoke test uses short phase timers, drives through both transition tunnels, and saves exterior screenshots for all three phases and an interior screenshot at each swap.
 

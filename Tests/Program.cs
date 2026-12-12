@@ -7,5 +7,6 @@ checks += await DayCycleChecks.RunAsync(root.FullName);
 checks += await HighwayTrafficChecks.RunAsync(root.FullName);
 checks += await GraphicsOptionsChecks.RunAsync();
 checks += await MenuAndAudioChecks.RunAsync();
+checks += SoundEffectsChecks.Run();
 checks += NativeRuntimeChecks.Run(root.FullName);
 Console.WriteLine($"PASS: {checks} Race Imperialis assertions (assets, driving, highway streaming and traffic, menus, pause, restart, and graphics/audio preferences).");

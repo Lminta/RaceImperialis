@@ -105,6 +105,7 @@ internal static class MenuAndAudioChecks
             var musicSlider = (UiSlider)hud.Document.Find("audio-music-slider")!;
             musicSlider.Value = 0.85f;
             Near(lastAppliedAudio!.MusicVolume, .85f, "Music slider did not preview live volume.");
+            Near(audioPrefs.Current.MusicVolume, .45f, "A live preview changed the committed audio preferences.");
             Check(hud.Document.Input.Activate("audio-cancel"), "Audio Cancel button could not be activated.");
             Check(menu.Screen == MenuScreen.Options, "Audio Cancel must return to Options.");
             Near(audioPrefs.Current.MusicVolume, .45f, "Audio Cancel did not revert live previewed volume.");
@@ -117,6 +118,19 @@ internal static class MenuAndAudioChecks
             Near(audioPrefs.Current.Sfx.Volume, .6f, "Audio Apply did not update active SFX volume.");
             var savedAudio = JsonSerializer.Deserialize<AudioOptions>(await File.ReadAllTextAsync(audioPath), JsonSerializerOptions.Web)!;
             Near(savedAudio.SfxVolume, .6f, "Audio Apply did not persist audio.json.");
+
+            // A directory at the file path makes replacement fail without depending on filesystem permissions.
+            File.Move(audioPath, audioPath + ".backup");
+            Directory.CreateDirectory(audioPath);
+            menu.OpenAudio();
+            musicSlider.Value = .8f;
+            Check(hud.Document.Input.Activate("audio-apply") && menu.Screen == MenuScreen.Audio &&
+                hud.Document.Find("audio-error")?.Visible == true, "Failed audio save did not keep its draft and error visible.");
+            Near(audioPrefs.Current.MusicVolume, .45f, "Failed audio save committed a previewed volume.");
+            menu.HandleEscape();
+            Near(lastAppliedAudio!.MusicVolume, .45f, "Cancel did not restore playback after a failed audio save.");
+            Directory.Delete(audioPath);
+            File.Move(audioPath + ".backup", audioPath);
 
             Check(hud.Document.Input.Activate("options-back"), "Options Back button could not be activated.");
             Check(menu.Screen == MenuScreen.Main, "Options Back from main menu must return to main menu.");
@@ -141,6 +155,17 @@ internal static class MenuAndAudioChecks
             Check(menu.Screen == MenuScreen.Pause, "Escape from pause Options must return to Pause menu.");
             menu.HandleEscape();
             Check(menu.Screen == MenuScreen.None && continued == 1, "Escape on Pause menu must resume the game.");
+
+            var previousResolution = (rendererSettings.Width, rendererSettings.Height);
+            File.Delete(graphicsPath);
+            Directory.CreateDirectory(graphicsPath);
+            menu.OpenOptions(MenuScreen.Pause);
+            menu.OpenGraphics();
+            Check(hud.Document.Input.Activate("graphics-resolution") && hud.Document.Input.Activate("graphics-apply") &&
+                menu.Screen == MenuScreen.Graphics && hud.Document.Find("graphics-error")?.Visible == true,
+                "Failed graphics save did not keep its draft and error visible.");
+            Check((rendererSettings.Width, rendererSettings.Height) == previousResolution,
+                "Failed graphics save left the new resolution active.");
 
             // Pause -> Continue / Restart / Exit to main menu / Main Exit
             menu.ShowPauseMenu();

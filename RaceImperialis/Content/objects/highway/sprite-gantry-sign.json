@@ -6,5 +6,6 @@
   "passageId": 3002,
   "texture": "textures/highway/gantry-sign.png",
   "textureLayer": 77,
+  "emissive": 0.78,
   "planeAxis": "y"
 }

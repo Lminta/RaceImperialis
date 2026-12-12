@@ -61,7 +61,7 @@ public sealed class ExampleHud : IDisposable
         else if (_view.Visible) _wheel.Rotation = frame.FirstPerson.WheelRotation;
 
         _fps.Text = (fps?.ToString(CultureInfo.InvariantCulture) ?? "—") + " FPS";
-        _speedValue.Text = MathF.Round(scene.Player.Controller.Speed * CarSettings.MetersPerBlock * 3.6f)
+        _speedValue.Text = MathF.Round(scene.Player.Controller.Speed * GameplaySettings.KilometersPerHourPerBlockPerSecond)
             .ToString(CultureInfo.InvariantCulture);
     }
 

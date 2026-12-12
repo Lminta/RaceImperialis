@@ -8,13 +8,12 @@ internal sealed class HighwayTraffic : IDisposable
 {
     internal sealed record Vehicle(int Id, CarObject Car, HighwayTrafficDriver Driver);
 
-    private const int MaxVehiclesPerDirection = 14;
-    internal const int MaxVehicles = 2 * MaxVehiclesPerDirection;
+    internal const float MaxFrameMilliseconds = 100;
     private const float StepMilliseconds = 1000f / 120;
-    private const float SpeedConversion = CarSettings.MetersPerBlock * 3.6f;
     private const float SpawnDistance = GeneratedHighway.MaxRenderDistance + 8;
     private const float RetireDistance = SpawnDistance + 9;
-    private const float SpawnSpacing = 21;
+    private readonly HighwayTrafficSettings _traffic;
+    private readonly float _meanCruiseSpeed;
     private readonly GeneratedHighway _road;
     private readonly CarSettings _settings;
     private readonly OrientedBoxCollider _collider;
@@ -25,11 +24,14 @@ internal sealed class HighwayTraffic : IDisposable
     private float _spawnCheck;
     private int _nextId;
 
-    public HighwayTraffic(GeneratedHighway road, CarSettings settings, Vector2 playerPosition)
+    public HighwayTraffic(GeneratedHighway road, HighwayTrafficSettings traffic, CarSettings player, Vector2 playerPosition)
     {
         _road = road;
-        _settings = settings;
-        _collider = new(road.NavigationMap, settings.Length, settings.Width);
+        _traffic = traffic;
+        _settings = traffic.CreateCarSettings(player);
+        _meanCruiseSpeed = (traffic.MinimumCruiseKph * .5f + traffic.MaximumCruiseKph * .5f)
+            * (_settings.Asphalt.MaxForwardSpeed / traffic.MaximumCruiseKph);
+        _collider = new(road.NavigationMap, _settings.Length, _settings.Width);
         _random = new(unchecked(road.Seed * 397 ^ 0x4f643a21));
         _opposingRandom = new(unchecked(road.Seed * 397 ^ 0x19a58c7d));
         for (var ahead = 18; ahead <= 122; ahead += 25)
@@ -40,24 +42,6 @@ internal sealed class HighwayTraffic : IDisposable
     }
 
     public IReadOnlyList<Vehicle> Vehicles => _vehicles;
-
-    public static CarSettings CreateCarSettings(CarSettings player)
-    {
-        var maxSpeed = MathF.Min(96 / SpeedConversion, player.Asphalt.MaxForwardSpeed * .9f);
-        return player with
-        {
-            Length = 4.69f / CarSettings.MetersPerBlock,
-            Width = 1.80f / CarSettings.MetersPerBlock,
-            Height = 1.42f / CarSettings.MetersPerBlock,
-            Wheelbase = 2.74f / CarSettings.MetersPerBlock,
-            Asphalt = player.Asphalt with
-            {
-                MaxForwardSpeed = maxSpeed,
-                MaxReverseSpeed = MathF.Min(player.Asphalt.MaxReverseSpeed, maxSpeed * .5f),
-                Acceleration = 4, BrakeDeceleration = 7
-            }
-        };
-    }
 
     public void ResetTiming()
     {
@@ -77,7 +61,7 @@ internal sealed class HighwayTraffic : IDisposable
     public void Update(CarObject player, float milliseconds, List<SfxImpact> impacts)
     {
         if (!float.IsFinite(milliseconds) || milliseconds <= 0) return;
-        _accumulator += Math.Min(milliseconds, 100);
+        _accumulator += Math.Min(milliseconds, MaxFrameMilliseconds);
         while (_accumulator + .0001 >= StepMilliseconds)
         {
             Step(player, impacts);
@@ -93,11 +77,11 @@ internal sealed class HighwayTraffic : IDisposable
         if (_spawnCheck <= 0)
         {
             _spawnCheck = .65f;
-            if (player.Controller.Velocity.Y < 80 / SpeedConversion)
+            if (player.Controller.Velocity.Y < _meanCruiseSpeed)
                 TrySpawn(playerPosition.Y - SpawnDistance, playerPosition, 1);
             TrySpawn(playerPosition.Y + SpawnDistance, playerPosition, 1);
             TrySpawn(playerPosition.Y + SpawnDistance, playerPosition, -1);
-            if (player.Controller.Velocity.Y * -1 > 80 / SpeedConversion)
+            if (player.Controller.Velocity.Y * -1 > _meanCruiseSpeed)
                 TrySpawn(playerPosition.Y - SpawnDistance, playerPosition, -1);
         }
 
@@ -220,9 +204,9 @@ internal sealed class HighwayTraffic : IDisposable
     private void TrySpawn(float y, Vector2 playerPosition, int direction)
     {
         if (y < 3 || y > GeneratedHighway.WindowLength - 7 || MathF.Abs(y - playerPosition.Y) < 11 ||
-            _vehicles.Count(car => car.Driver.DirectionSign == direction) >= MaxVehiclesPerDirection ||
+            _vehicles.Count(car => car.Driver.DirectionSign == direction) >= _traffic.VehiclesPerDirection ||
             _vehicles.Exists(car => car.Driver.DirectionSign == direction &&
-                MathF.Abs(car.Car.Transform.Position.Y - y) < SpawnSpacing)) return;
+                MathF.Abs(car.Car.Transform.Position.Y - y) < _traffic.SpawnSpacing)) return;
 
         var random = direction > 0 ? _random : _opposingRandom;
         var usesRamp = direction < 0 && random.Next(3) == 0;
@@ -239,7 +223,8 @@ internal sealed class HighwayTraffic : IDisposable
                 _road.TrafficRoadAt(y - .5f, direction, usesRamp).LaneCenter(lane), 1));
             if (!_collider.CanOccupy(position, heading) || !_collider.CanOccupy(position + heading * 1.4f, heading))
                 continue;
-            var cruise = random.Next(64, 97) * (_settings.Asphalt.MaxForwardSpeed / 96);
+            var cruise = random.Next(_traffic.MinimumCruiseKph, _traffic.MaximumCruiseKph + 1)
+                * (_settings.Asphalt.MaxForwardSpeed / _traffic.MaximumCruiseKph);
             var driver = new HighwayTrafficDriver(lane, cruise, new Random(random.Next()), direction, usesRamp);
             var car = new CarObject(driver, driver, _road.NavigationMap, _settings)
                 { Transform = new Transform { Position = position, Rotation = heading } };

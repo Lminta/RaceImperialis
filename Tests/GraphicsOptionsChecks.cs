@@ -58,6 +58,25 @@ internal static class GraphicsOptionsChecks
             await File.WriteAllTextAsync(path, JsonSerializer.Serialize(new GraphicsOptions(), JsonSerializerOptions.Web));
             await preferences.LoadAsync();
             Check(initial.Width == 800, "Invalid saved values replaced active settings.");
+
+            await File.WriteAllTextAsync(path, """{"targetFPS":120,"columnInterlaceFactor":2}""");
+            await preferences.LoadAsync();
+            Check(initial.Width == 640 && initial.TargetFPS == 120 && initial.ColumnInterlaceFactor == 2,
+                "An older graphics file did not retain the shipped defaults for omitted options.");
+
+            var longDistance = GraphicsOptions.From(initial);
+            longDistance.RenderDistance = 200;
+            longDistance.FogStartDistance = 175;
+            initial.Apply(longDistance.ToRendererSettings(initial));
+            Check(initial.RenderDistance == GeneratedHighway.MaxRenderDistance && initial.FogStartDistance < initial.RenderDistance,
+                "Graphics options exceeded the streamed highway's draw distance.");
+
+            var secondWriter = new RendererSettings(800, 600, 75);
+            await Task.WhenAll(preferences.SaveAsync(), new GraphicsPreferences(secondWriter, path).SaveAsync());
+            await new GraphicsPreferences(restored, path).LoadAsync();
+            Check((restored.Width, restored.Height, restored.TargetFPS) is (640, 360, 120) or (800, 600, 75) &&
+                !Directory.EnumerateFiles(directory, "*.tmp").Any(),
+                "Concurrent preference writes left partial settings or a temporary file.");
         }
         finally
         {

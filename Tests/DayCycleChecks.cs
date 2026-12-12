@@ -84,6 +84,30 @@ internal static class DayCycleChecks
         }
         Check(reverseMap.DayPhase == HighwayDayPhase.Dusk,
             "The generator did not provide a hidden transition when travelling back down the highway.");
+
+        var rerouted = (await loader.LoadHighwayAsync(seed)).Map;
+        Check(!rerouted.UpdateDayCycle(.5, 1), "The first reservation changed the sky immediately.");
+        var missedTunnel = false;
+        for (var i = 0; i < 48 && rerouted.DayPhase == HighwayDayPhase.Evening; i++)
+        {
+            const float y = 126;
+            var position = new Vector2(rerouted.RoadAt(y).Center, y);
+            rerouted.TryAdvance(ref position);
+            if (!rerouted.UpdateDayCycle(.5, -1)) continue;
+
+            if (!missedTunnel)
+            {
+                rerouted.TryCompleteDayTransition(.5, position, new Vector2(-1));
+                Check(rerouted.DayPhase == HighwayDayPhase.Evening, "The sky switched while the camera was outside the tunnel.");
+                missedTunnel = true;
+            }
+            else
+            {
+                rerouted.TryCompleteDayTransition(.5, position, position);
+            }
+        }
+        Check(missedTunnel && rerouted.DayPhase == HighwayDayPhase.Dusk && rerouted.RendererMap.Lighting?.SkyBrightness == 0,
+            "The day cycle failed to find a new transition after reversing and missing a tunnel.");
         return count;
 
         bool IsLongTunnel(long first) =>

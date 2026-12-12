@@ -39,20 +39,11 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
 
     public void Load(GraphicsPreferences preferences, MenuScreen initialScreen = MenuScreen.Main)
     {
-        input.Release();
-        ui.SetDynamicImage(NativeMenu.PauseBackdropSource, null);
-        _music?.Dispose(); _music = null;
-        _sfx?.Dispose(); _sfx = null;
-        _hud?.Dispose();
-        _scene?.Dispose();
+        UnloadRun();
         var loader = new GameSceneLoader(assets, settings, gameplay);
         var (map, character) = loader.LoadHighwayAsync(HighwaySeed).GetAwaiter().GetResult();
         _soundtrack = map.Music;
-        if (settings.RenderDistance > GeneratedHighway.MaxRenderDistance)
-        {
-            settings.RenderDistance = GeneratedHighway.MaxRenderDistance;
-            settings.FogStartDistance = Math.Min(settings.FogStartDistance, settings.RenderDistance - 1);
-        }
+        GraphicsOptions.LimitHighwayDistance(settings);
         renderer.PrepareSceneAsync(map.RendererMap, resources: new(character.AddTextures(map.RendererMap.Textures))
         {
             SkyTextures = HighwayDaylight.SkyTextures
@@ -73,9 +64,10 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             applyGraphics: ApplyGraphics,
             applyAudio: ApplyAudio,
             initialScreen: initialScreen);
-        InitializeAudio(audioPreferences.Current);
+        ApplyAudio(audioPreferences.Current);
         _fpsTime = 0;
         _frames = 0;
+        _fps = 0;
         _restart = false;
         _needsFreshRun = false;
         _pendingPauseBackdrop = initialScreen == MenuScreen.Pause;
@@ -122,8 +114,8 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
 
     public void OnWindowFocusLost()
     {
-        input.Release();
         if (_menu != null && !_menu.IsOpen) Pause();
+        else input.Release();
     }
 
     public void Restart()
@@ -164,13 +156,8 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
 
     private void StartRun()
     {
-        ui.SetDynamicImage(NativeMenu.PauseBackdropSource, null);
-        if (_needsFreshRun)
-        {
-            _restart = true;
-            return;
-        }
-        input.Capture();
+        if (_needsFreshRun) Restart();
+        else ContinueRun();
     }
 
     private void ContinueRun()
@@ -197,18 +184,6 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             _pendingPauseBackdrop = true;
             _forceWorldRenderForBackdrop = true;
         }
-    }
-
-    private void InitializeAudio(SoundSettings sound)
-    {
-        try
-        {
-            if (_soundtrack is { Tracks.Length: > 0 } music)
-                _music = new(new SdlAudioBackend(assets), music, sound);
-            if (sound.Volume > 0 && sound.Sfx.Volume > 0)
-                CreateSfx(sound);
-        }
-        catch (Exception ex) { Console.Error.WriteLine($"[AUDIO] {ex.Message}"); }
     }
 
     private void CreateSfx(SoundSettings sound)
@@ -275,7 +250,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
         }
     }
 
-    public void Dispose()
+    private void UnloadRun()
     {
         input.Release();
         ui.SetDynamicImage(NativeMenu.PauseBackdropSource, null);
@@ -283,5 +258,13 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
         _sfx?.Dispose();
         _hud?.Dispose();
         _scene?.Dispose();
+        _music = null;
+        _sfx = null;
+        _soundtrack = null;
+        _menu = null;
+        _hud = null;
+        _scene = null;
     }
+
+    public void Dispose() => UnloadRun();
 }

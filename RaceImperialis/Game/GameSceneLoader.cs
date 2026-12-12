@@ -1,5 +1,4 @@
 using WolfSlop.Engine.Assets;
-using WolfSlop.Engine.Actors;
 using WolfSlop.Engine.Graphics;
 
 namespace RaceImperialis.Game;
@@ -17,20 +16,18 @@ public sealed class GameSceneLoader(IAssetSource assets, RendererSettings settin
         CancellationToken cancellationToken = default)
     {
         var runSettings = gameplay ?? new();
+        runSettings.Validate();
         var map = await GeneratedHighway.LoadAsync(assets, settings, seed, runSettings.DayCycle, cancellationToken);
-        var character = await assets.ReadJsonAsync<SpriteDefinition>("objects/highway/sprite-capital-car.json", cancellationToken)
-            ?? throw new InvalidDataException("Player character definition is empty.");
-        var elevated = await assets.ReadJsonAsync<SpriteDefinition>("objects/highway/sprite-capital-car-elevated.json", cancellationToken)
-            ?? throw new InvalidDataException("Elevated player car definition is empty.");
-        var playerSettings = runSettings.Car;
-        var trafficSettings = HighwayTraffic.CreateCarSettings(playerSettings);
-        var traffic = await Task.WhenAll(TrafficModels.Select(async model =>
+        var player = await LoadAppearance("sprite-capital-car.json", runSettings.Car);
+        var elevated = await LoadAppearance("sprite-capital-car-elevated.json", runSettings.Car);
+        var trafficSettings = runSettings.Traffic.CreateCarSettings(runSettings.Car);
+        var traffic = await Task.WhenAll(TrafficModels.Select(model => LoadAppearance(model, trafficSettings)));
+        return (map, new HighwayCarAppearance(player, elevated, traffic));
+
+        async Task<CarAppearance> LoadAppearance(string file, CarSettings car)
         {
-            var definition = await assets.ReadJsonAsync<SpriteDefinition>($"objects/highway/{model}", cancellationToken)
-                ?? throw new InvalidDataException($"Highway traffic car definition {model} is empty.");
-            return new CarAppearance(definition, trafficSettings);
-        }));
-        return (map, new HighwayCarAppearance(new(character, playerSettings), new(elevated, playerSettings),
-            traffic, trafficSettings));
+            var definition = await assets.ReadJsonAsync<SpriteDefinition>($"objects/highway/{file}", cancellationToken);
+            return new(definition, car);
+        }
     }
 }

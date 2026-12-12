@@ -13,10 +13,16 @@ public sealed class SfxVariantSelector(Random? random = null)
         // including when a voice is recreated after leaving hearing range.
         if (cue is SfxCue.EngineIdle or SfxCue.EngineLoad)
             return (int)(Math.Abs((long)emitterId) % count);
-        var hasPrevious = _previous.TryGetValue(cue, out var previous) && previous < count;
-        var index = count == 1 ? 0 : _random.Next(count - (hasPrevious ? 1 : 0));
-        if (count > 1 && hasPrevious && index >= previous) index++;
+        var index = NextVariant(_random, count, _previous.GetValueOrDefault(cue, -1));
         _previous[cue] = index;
         return index;
+    }
+
+    internal static int NextVariant(Random random, int count, int previous)
+    {
+        if (count == 1) return 0;
+        if (previous < 0 || previous >= count) return random.Next(count);
+        var index = random.Next(count - 1);
+        return index < previous ? index : index + 1;
     }
 }

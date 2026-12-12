@@ -26,6 +26,7 @@ internal static class HighwayTrafficChecks
         var gameplay = (await assets.ReadJsonAsync<GameplaySettings>("gameplay-settings.json"))!;
         var loader = new GameSceneLoader(assets, graphics, gameplay);
         const int seed = 1942;
+        var trafficCapacity = 2 * gameplay.Traffic.VehiclesPerDirection;
 
         async Task<GameScene> LoadScene(int highwaySeed)
         {
@@ -43,11 +44,19 @@ internal static class HighwayTrafficChecks
                 vehicle.Car.Controller.Velocity.Y < 0 &&
                 vehicle.Car.Transform.Position.X < highway.RoadAt(vehicle.Car.Transform.Position.Y).Center),
             "Oncoming traffic did not spawn facing and moving toward the player on the opposing carriageway.");
-        Check(initial.Length >= 2 && initial.Length <= HighwayTraffic.MaxVehicles &&
+        Check(initial.Length >= 2 && initial.Length <= trafficCapacity &&
                 initial.All(pose => pose.Position.Y > scene.PlayerPose.Position.Y),
             "The highway did not start with a bounded group of vehicles ahead of the player.");
         Check(initial.SequenceEqual(Capture(replay)) && !initial.SequenceEqual(Capture(differentSeed)),
             "Traffic spawn positions or driving profiles did not follow the highway seed.");
+
+        var slowerTraffic = gameplay with { Traffic = new() { VehiclesPerDirection = 1, MinimumCruiseKph = 45, MaximumCruiseKph = 45 } };
+        var tuned = await new GameSceneLoader(assets, graphics, slowerTraffic).LoadHighwayAsync(seed);
+        using var sparse = new GameScene(tuned.Map, tuned.Character, new FakeKeyboard(), new FakeMouse(), graphics, slowerTraffic);
+        Check(sparse.Traffic!.Vehicles.Count == 2 && sparse.Traffic.Vehicles.All(vehicle =>
+                MathF.Abs(vehicle.Driver.CruiseSpeed * GameplaySettings.KilometersPerHourPerBlockPerSecond - 45) < .001f),
+            "Traffic did not use the configured density and cruise speeds.");
+
         var palette = scene.Character.AddTextures(highway.RendererMap.Textures);
         RenderFrame firstFrame = scene.CaptureFrame();
         string[] trafficTextures =
@@ -157,7 +166,7 @@ internal static class HighwayTrafficChecks
         scene.SetPaused(false);
 
         var previous = initial.ToDictionary(pose => pose.Id);
-        var current = new Dictionary<int, TrafficPose>(HighwayTraffic.MaxVehicles);
+        var current = new Dictionary<int, TrafficPose>(trafficCapacity);
         var moved = false;
         var slowedWhileBraking = false;
         var changingLanes = false;
@@ -168,7 +177,7 @@ internal static class HighwayTrafficChecks
         {
             scene.Update(FrameTime);
             var traffic = Capture(scene);
-            if (traffic.Length > HighwayTraffic.MaxVehicles)
+            if (traffic.Length > trafficCapacity)
                 throw new Exception("The traffic population exceeded its bound.");
             foreach (var vehicle in scene.Traffic!.Vehicles)
             {
@@ -235,7 +244,7 @@ internal static class HighwayTrafficChecks
             }
         }
         Check(rebasedHighway.FirstSection == firstSection + 13 &&
-                rebased.Traffic!.Vehicles.Count is > 0 and <= HighwayTraffic.MaxVehicles &&
+                rebased.Traffic!.Vehicles.Count > 0 && rebased.Traffic.Vehicles.Count <= trafficCapacity &&
                 rebased.Traffic.Vehicles.All(car => !beforeRebase.ContainsKey(car.Id)),
             "Traffic did not retire and refill its bounded population as the player advanced.");
 

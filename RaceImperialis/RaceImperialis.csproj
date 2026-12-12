@@ -3,16 +3,26 @@
     <OutputType>Exe</OutputType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <TargetFramework>net10.0</TargetFramework>
-    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</RuntimeIdentifier>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
     <PackageReference Include="SDL3-CS.Linux" Version="3.4.18.1" />
     <PackageReference Include="SDL3-CS.Linux.Mixer" Version="3.2.4.14" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.1" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <PackageReference Include="SDL3-CS.Windows" Version="3.4.18.1" />
+    <PackageReference Include="SDL3-CS.Windows.Mixer" Version="3.2.4.14" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="GlobalUsings.cs" />
+    <Compile Include="Native/**/*.cs" />
     <ProjectReference Include="Core/RaceImperialis.Core.csproj" />
+    <ProjectReference Include="../Engine/WolfSlop.Engine.Sdl/WolfSlop.Engine.Sdl.csproj" />
     <Content Include="Content/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

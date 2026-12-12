@@ -4,13 +4,11 @@ using WolfSlop.Engine.Graphics;
 namespace RaceImperialis.Game.Player;
 
 internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance elevatedPlayer,
-    CarAppearance[] traffic, CarSettings trafficSettings)
+    CarAppearance[] traffic)
     : ICharacterAppearance
 {
     private const string ContactShadow = "textures/highway/car/player-contact-shadow.png";
     private uint _shadowLayer;
-
-    public CarSettings TrafficSettings { get; } = trafficSettings;
 
     public TextureCatalog AddTextures(TextureCatalog scene)
     {

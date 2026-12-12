@@ -1,0 +1,126 @@
+using System.Numerics;
+using WolfSlop.Engine.Graphics;
+using WolfSlop.Engine.Sdl.Graphics;
+using WolfSlop.Engine.Sdl.Input;
+using WolfSlop.Engine.Sdl.UI;
+
+internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer ui, SdlInput input, HighwaySmokeDriver driver,
+    RendererSettings settings, bool checkDayCycle) : NativeSmokeTest(renderer, ui)
+{
+    private const int HighwayFrameLimit = 3600;
+    private const int DayCycleFrameLimit = 10800;
+    private const int SceneryCaptureCount = 8;
+
+    private readonly HashSet<string> _captured = [];
+    private readonly List<string> _pending = [];
+    private readonly HashSet<HighwayDayPhase> _outdoorPhases = [];
+    private HighwayDayPhase _lastDayPhase = HighwayDayPhase.Evening;
+    private int _columns;
+
+    public override float FrameMilliseconds => checkDayCycle ? 1000f / 30 : base.FrameMilliseconds;
+
+    public override void BeforeFrame(Wolf game, int frames)
+    {
+        var scene = game.Scene;
+        var highway = scene.Map;
+        driver.Update(scene);
+        if (frames == 12) input.Keyboard.Press("KeyV");
+        if (frames == 18) scene.Player.Look.Update(0, new(-250, 180), scene.Player.Settings);
+        if (!checkDayCycle && frames == 70) settings.ColumnInterlaceFactor = 2;
+        if (!checkDayCycle && frames == 240) settings.ColumnInterlaceFactor = 3;
+
+        var position = scene.PlayerPose.Position;
+        var y = (int)position.Y;
+        var covered = IsCovered(highway.RendererMap, position);
+        var row = y % GeneratedHighway.SectionLength;
+        var currentSection = highway.FirstSection + y / GeneratedHighway.SectionLength;
+        var nextStyle = highway.TunnelStyleAt(currentSection + 1);
+        var ahead = position.Y + 24;
+        Queue("tunnel", covered && row >= 8);
+        Queue("tunnel-exit", covered && row >= 32);
+        Queue("building", nextStyle == GeneratedHighway.TunnelStyle.Building && row >= GeneratedHighway.SectionLength - 20);
+        Queue("bridge", nextStyle == GeneratedHighway.TunnelStyle.Bridge && row >= GeneratedHighway.SectionLength - 14);
+        Queue("mountain", nextStyle == GeneratedHighway.TunnelStyle.Mountain && row >= GeneratedHighway.SectionLength - 20);
+        Queue("bend", highway.DistanceAt(position) >= GeneratedHighway.SectionLength + 5);
+        Queue("junction", highway.RampAt(ahead) is { } ramp && MathF.Abs(ramp.Center - highway.RoadAt(ahead).Center) > 13);
+        Queue("oncoming", frames > 18 && scene.Traffic!.Vehicles.Any(vehicle =>
+            vehicle.Driver.DirectionSign < 0 && vehicle.Car.Transform.Position.Y - position.Y is > 4 and < 9));
+        _columns = settings.ColumnInterlaceFactor;
+        if (_pending.Count > 0) settings.ColumnInterlaceFactor = 1;
+    }
+
+    public override bool AfterFrame(Wolf game, int frames)
+    {
+        var scene = game.Scene;
+        if (frames == 12) Capture("highway-cockpit");
+        if (frames == 18)
+        {
+            if (scene.CaptureFrame().Traffic.Count == 0)
+                throw new InvalidOperationException("No traffic cars were available to render.");
+            Capture("highway-chase");
+        }
+        if (frames == 19)
+        {
+            Capture("highway-elevated-chase");
+            scene.Player.Look.Reset();
+        }
+        foreach (var name in _pending)
+        {
+            Capture("highway-" + name);
+            _captured.Add(name);
+        }
+        _pending.Clear();
+        settings.ColumnInterlaceFactor = _columns;
+
+        if (checkDayCycle) return CaptureDayCycle(scene, frames);
+        if (scene.Map.Revision >= 5 && _captured.Count == SceneryCaptureCount)
+        {
+            Console.WriteLine($"PASS: SDL generated highway smoke test, {frames} frames, {scene.Map.Revision - 1} window swaps, GPU readback (driver {Driver}).");
+            return true;
+        }
+        if (frames >= HighwayFrameLimit)
+            throw new InvalidOperationException("The highway did not stream through the junction and districts.");
+        return false;
+    }
+
+    private void Queue(string name, bool ready)
+    {
+        if (ready && !_captured.Contains(name)) _pending.Add(name);
+    }
+
+    private bool CaptureDayCycle(GameScene scene, int frames)
+    {
+        var highway = scene.Map;
+        var position = scene.PlayerPose.Position;
+        var covered = IsCovered(highway.RendererMap, position);
+        var phase = highway.DayPhase;
+        var name = phase.ToString().ToLowerInvariant();
+        if (phase != _lastDayPhase)
+        {
+            if (!covered) throw new InvalidOperationException("The day cycle switched in open air.");
+            Capture($"day-cycle-{name}-tunnel");
+            Console.WriteLine($"[DAY CYCLE] Entered {name} at {highway.DistanceAt(position):F0} blocks, inside the tunnel.");
+            _lastDayPhase = phase;
+        }
+        if (!covered && !_outdoorPhases.Contains(phase))
+        {
+            var eye = scene.CaptureFrame().Position;
+            if (!IsCovered(highway.RendererMap, eye) && !IsCovered(highway.RendererMap, eye - new Vector2(0, 8)))
+            {
+                Capture($"day-cycle-{name}");
+                _outdoorPhases.Add(phase);
+            }
+        }
+        if (_outdoorPhases.Count == 3)
+        {
+            Console.WriteLine($"PASS: SDL day cycle smoke test, {frames} frames, three skies and two hidden transitions (driver {Driver}).");
+            return true;
+        }
+        if (frames >= DayCycleFrameLimit)
+            throw new InvalidOperationException($"The day cycle smoke test stopped in {phase} at " +
+                $"{highway.DistanceAt(position):F0} blocks and {scene.Player.Controller.Speed:F1} blocks per second.");
+        return false;
+    }
+
+    private static bool IsCovered(RenderMap map, Vector2 position) => map.IsCellCovered((int)position.X, (int)position.Y);
+}

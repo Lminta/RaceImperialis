@@ -60,7 +60,7 @@ internal static class OpposingHighwayChecks
             var position = new Vector2(npcMap.RoadAt(y).Center, y);
             npcMap.TryAdvance(ref position);
         }
-        var settings = HighwayTraffic.CreateCarSettings(gameplay.Car);
+        var settings = gameplay.Traffic.CreateCarSettings(gameplay.Car);
         var npcDriver = new HighwayTrafficDriver(GeneratedHighway.FirstLane, 7, new Random(seed), -1, usesRamp: true);
         using var npc = new CarObject(npcDriver, npcDriver, npcMap.NavigationMap, settings);
         const int lastSection = 13;

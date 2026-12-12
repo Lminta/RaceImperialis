@@ -1,21 +1,20 @@
 using System.Numerics;
-using WolfSlop.Engine.World;
 
 namespace RaceImperialis.Audio;
 
 /// <summary>Portable C# mixing policy. Positions and distances are in map blocks.</summary>
 public sealed class SfxSystem : IDisposable
 {
-    private sealed record Loop(ISfxVoice Voice, SfxCue Cue);
     private sealed record Shot(ISfxVoice Voice, Vector2 Position, float Volume, float Pitch);
     private readonly ISfxBackend<SfxCue> _backend;
     private readonly SfxSettings _settings;
     private float _volume;
     private readonly List<int> _staleMud = [];
     private readonly List<(int Id, SfxCue Cue)> _staleLoops = [];
-    private readonly Dictionary<(int Id, SfxCue Cue), Loop> _loops = [];
+    private readonly Dictionary<(int Id, SfxCue Cue), ISfxVoice> _loops = [];
     private readonly List<Shot> _shots = [];
-    private readonly Dictionary<int, double> _impactTimes = [];
+    private readonly HashSet<int> _recentImpactSources = [];
+    private readonly Queue<(int SourceId, double ExpiresAt)> _impactCooldowns = [];
     private readonly Dictionary<int, float> _engineLoad = [];
     private readonly HashSet<(int, SfxCue)> _wanted = [];
     private readonly Dictionary<int, int> _mudVisits = [];
@@ -97,12 +96,21 @@ public sealed class SfxSystem : IDisposable
             _mudVisits.Remove(id);
             _mudContactSeconds.Remove(id);
         }
+        // Traffic IDs are never reused, so retain sources only while their cooldown is active.
+        while (_impactCooldowns.TryPeek(out var cooldown) && cooldown.ExpiresAt <= _clock)
+        {
+            _recentImpactSources.Remove(cooldown.SourceId);
+            _impactCooldowns.Dequeue();
+        }
         foreach (var impact in frame.Impacts)
         {
-            if (impact.Speed < _settings.MinimumImpactSpeed ||
-                _impactTimes.TryGetValue(impact.SourceId, out var previous) && _clock - previous < _settings.ImpactCooldownSeconds)
+            if (impact.Speed < _settings.MinimumImpactSpeed || _recentImpactSources.Contains(impact.SourceId))
                 continue;
-            _impactTimes[impact.SourceId] = _clock;
+            if (_settings.ImpactCooldownSeconds > 0)
+            {
+                _recentImpactSources.Add(impact.SourceId);
+                _impactCooldowns.Enqueue((impact.SourceId, _clock + _settings.ImpactCooldownSeconds));
+            }
             var cue = impact.Material switch
             {
                 "metal" => SfxCue.ImpactMetal, "wood" => SfxCue.ImpactWood,
@@ -116,7 +124,7 @@ public sealed class SfxSystem : IDisposable
             if (!_wanted.Contains(key)) _staleLoops.Add(key);
         foreach (var key in _staleLoops)
         {
-            _loops[key].Voice.Dispose();
+            _loops[key].Dispose();
             _loops.Remove(key);
         }
         _backend.Commit();
@@ -141,9 +149,8 @@ public sealed class SfxSystem : IDisposable
         if (contactTime + .000001f < _settings.MudEntrySeconds) return;
         if (!_mudVisits.TryGetValue(car.Id, out var variant))
         {
-            var hasPrevious = _previousMudVariants.TryGetValue(car.Id, out var previous) && previous < _mudVariantCount;
-            variant = _mudVariantCount == 1 ? 0 : _random.Next(_mudVariantCount - (hasPrevious ? 1 : 0));
-            if (_mudVariantCount > 1 && hasPrevious && variant >= previous) variant++;
+            variant = SfxVariantSelector.NextVariant(_random, _mudVariantCount,
+                _previousMudVariants.GetValueOrDefault(car.Id, -1));
             _mudVisits[car.Id] = variant;
             _previousMudVariants[car.Id] = variant;
         }
@@ -167,14 +174,14 @@ public sealed class SfxSystem : IDisposable
         if (volume <= .001f || Vector2.DistanceSquared(position, frame.ListenerPosition) >= limit * limit) return;
         var key = (id, cue);
         _wanted.Add(key);
-        if (!_loops.TryGetValue(key, out var loop))
+        if (!_loops.TryGetValue(key, out var voice))
         {
             if (_loops.Count + _shots.Count >= _settings.MaxVoices) return;
-            var voice = _backend.Play(cue, true, emitterId: id, variantIndex: variantIndex);
+            voice = _backend.Play(cue, true, emitterId: id, variantIndex: variantIndex);
             if (voice == null) return;
-            _loops[key] = loop = new(voice, cue);
+            _loops.Add(key, voice);
         }
-        Mix(loop.Voice, frame, position, volume, pitch);
+        Mix(voice, frame, position, volume, pitch);
     }
 
     private void PlayShot(SfxCue cue, Vector2 position, float volume, float pitch, SfxFrame frame)
@@ -192,11 +199,13 @@ public sealed class SfxSystem : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        foreach (var loop in _loops.Values) loop.Voice.Dispose();
+        foreach (var voice in _loops.Values) voice.Dispose();
         foreach (var shot in _shots) shot.Voice.Dispose();
         _loops.Clear(); _shots.Clear();
         _mudVisits.Clear(); _previousMudVariants.Clear();
         _mudContactSeconds.Clear();
+        _recentImpactSources.Clear();
+        _impactCooldowns.Clear();
         _backend.Dispose();
     }
 }
