@@ -14,10 +14,10 @@ internal sealed class CockpitRunDisplay
 
     public CockpitRunDisplay(UiPanel cockpit)
     {
-        // Mount the instrument in the center vent recess of the 1672 × 941 cockpit art.
+        // The live indicators sit above the event history on the passenger side.
         var housing = cockpit.Add(new UiPanel("view.run-display")
         {
-            Style = new() { Position = new(1024, 772), Width = Width, Height = Height }
+            Style = new() { Position = new(1024, 639), Width = Width, Height = Height }
         });
         housing.Add(new UiCanvas("view.run-bezel")
         {

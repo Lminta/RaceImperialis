@@ -151,6 +151,14 @@ internal static class GameplayChecks
                         nodes["view.run-reputation"].Content == "0" && !nodes.ContainsKey("run-rep") &&
                         !nodes.ContainsKey("run-donations") && !nodes.ContainsKey("run-health"),
                     "Only the active camera's run instruments should be visible.");
+                if (!chase)
+                {
+                    var indicators = nodes["view.run-display"];
+                    var history = nodes["view.log"];
+                    Check(indicators.Transform.F + indicators.Height * indicators.Transform.D <= history.Transform.F &&
+                        !nodes.ContainsKey("view.log-label"),
+                        "The indicators should sit above the unlabeled event history.");
+                }
             }
         }
         scene.Player.Camera.ThirdPerson = false;
@@ -291,10 +299,11 @@ internal static class GameplayChecks
             var depth = Vector2.Dot(raised.Position - frame.Position, damageScene.PlayerPose.Direction);
             var halfVisibleWidth = depth * display.CameraPlaneScale;
             var halfVisibleHeight = halfVisibleWidth / display.AR;
-            Check(depth > 0 && depth <= damageScene.Player.Settings.Length * .11f &&
+            Check(depth > 0 && depth <= damageScene.Player.Settings.Length * .17f &&
+                (display.FovDegrees != 90 || depth >= damageScene.Player.Settings.Length * .14f) &&
                 raised.Scale.X * .5f > halfVisibleWidth &&
                 raised.Scale.Y * .5f - MathF.Abs(raised.Elevation - frame.Elevation) > halfVisibleHeight,
-                "The raised hood must sit at the windshield and cover the view at different fields of view.");
+                "The raised hood must sit forward of the windshield and cover the view at different fields of view.");
         }
 
         using var encounters = await Load(settings);

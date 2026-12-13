@@ -68,10 +68,10 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
         var pose = actor.Transform;
         var settings = actor.Settings;
         var scale = new Vector2(settings.Width * .95f, settings.Length * .20f);
-        // The panel folds back against the windshield. Keep its ragged edges and
-        // the impact shake outside the opening, even with a wide field of view.
-        var fittingDistance = .38f * MathF.Min(scale.X, scale.Y * aspectRatio) / planeScale;
-        var distance = MathF.Min(settings.Length * .10f, fittingDistance);
+        // Set the panel forward of the windshield and leave room for its ragged
+        // edges and camera shake when the field of view is wide.
+        var fittingDistance = .43f * MathF.Min(scale.X, scale.Y * aspectRatio) / planeScale;
+        var distance = MathF.Min(settings.Length * .165f, fittingDistance);
         var center = cockpit.Position + pose.Rotation * distance;
         return new(center, _raisedHoodLayer, 0)
         {

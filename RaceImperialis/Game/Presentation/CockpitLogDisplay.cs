@@ -14,10 +14,10 @@ internal sealed class CockpitLogDisplay
 
     public CockpitLogDisplay(UiPanel cockpit)
     {
-        // Mount the log above the other instrument, over the passenger-side upper vent.
+        // The lower screen uses the passenger-side center vent recess.
         var housing = cockpit.Add(new UiPanel("view.log")
         {
-            Style = new() { Position = new(1024, 639), Width = Width, Height = Height }
+            Style = new() { Position = new(1024, 726), Width = Width, Height = Height }
         });
         housing.Add(new UiCanvas("view.log-bezel")
         {
@@ -25,26 +25,17 @@ internal sealed class CockpitLogDisplay
             Drawing = CockpitRunDisplay.DrawBezel(Height, showDividers: false)
         });
         _readouts = housing.Add(new UiPanel("view.log-readouts") { Style = UiStyle.Fill, Visible = false });
-        _readouts.Add(new UiText("view.log-label")
-        {
-            Text = "LOG", Font = new("monospace", 19, 700),
-            Style = new() { Position = new(31, 13), Color = "#dba560" }
-        });
         _warning = _readouts.Add(new UiText("view.log-warning")
         {
-            Font = new("monospace", 19, 700), TextAlignment = UiAlignment.End,
-            Style = new() { Position = new(147, 13), Width = 283, Color = "#ff9a81" }
-        });
-        _readouts.Add(new UiPanel("view.log-divider")
-        {
-            Style = new() { Position = new(30, 37), Width = 402, Height = 1, Background = "#805333" }
+            Font = new("monospace", 17, 700), TextAlignment = UiAlignment.End, Visible = false,
+            Style = new() { Position = new(147, 99), Width = 283, Color = "#ff9a81" }
         });
         for (var row = 0; row < _rows.Length; row++)
         {
             _rows[row] = _readouts.Add(new UiText($"view.log-entry-{row}")
             {
-                Font = new("monospace", 19, 700), Visible = false, MaxLines = 1, Wrap = true,
-                Style = new() { Position = new(31, 38 + 20 * row), Width = 400 }
+                Font = new("monospace", 20, 700), Visible = false, MaxLines = 1, Wrap = true,
+                Style = new() { Position = new(31, 15 + 20 * row), Width = 400 }
             });
         }
     }
@@ -65,9 +56,9 @@ internal sealed class CockpitLogDisplay
     public void Update(RunSession? run)
     {
         _readouts.Visible = run is { Result: null or { Outcome: RunOutcome.Wrecked } };
-        _warning.Text = run is { Result: null, WarningSeconds: { } seconds }
-            ? $"KEEP MOVING  {Math.Ceiling(seconds)}"
-            : "";
+        var seconds = run is { Result: null } ? run.WarningSeconds : null;
+        _warning.Visible = seconds.HasValue;
+        if (seconds is { } remaining) _warning.Text = $"KEEP MOVING  {Math.Ceiling(remaining)}";
     }
 
     private void Add(string text, bool alert = false)
