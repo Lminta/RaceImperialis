@@ -37,7 +37,8 @@ public static class NativeGame
 
         var dayCycleSmoke = args.Contains("--day-cycle-smoke-test");
         var highwaySmoke = dayCycleSmoke || args.Contains("--highway-smoke-test");
-        var smoke = highwaySmoke || args.Contains("--smoke-test");
+        var gameplaySmoke = args.Contains("--gameplay-smoke-test");
+        var smoke = gameplaySmoke || highwaySmoke || args.Contains("--smoke-test");
         var seed = GeneratedHighway.DefaultSeed;
         if (Option("--seed=") is { } seedOption && !int.TryParse(seedOption, out seed))
             throw new ArgumentException("--seed must be a signed 32-bit integer.");
@@ -57,9 +58,17 @@ public static class NativeGame
         gameplay.Validate();
         if (dayCycleSmoke)
             gameplay = gameplay with { DayCycle = new() { DaySeconds = 1, EveningSeconds = 1, DuskSeconds = 1 } };
+        if (gameplaySmoke)
+            gameplay = gameplay with
+            {
+                Run = new() { DurationSeconds = 8 },
+                Absolution = gameplay.Absolution with { DonationChance = 1 }
+            };
         var sound = assets.ReadJsonAsync<SoundSettings>("audio-settings.json").GetAwaiter().GetResult();
         sound.Validate();
         var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RaceImperialis");
+        var profile = new ProfileStore(smoke ? null : Path.Combine(config, "profile.json"));
+        profile.Load();
         var preferences = new GraphicsPreferences(settings, Path.Combine(config, "graphics.json"));
         var audioPreferences = new AudioPreferences(sound, Path.Combine(config, "audio.json"));
         if (!smoke)
@@ -83,11 +92,13 @@ public static class NativeGame
             using var game = new Wolf(assets, settings, gameplay, audioPreferences, renderer, ui, input)
             {
                 HighwaySeed = seed,
+                Profile = profile,
                 DrivingInput = driver
             };
             game.Load(preferences, initialScreen: highwaySmoke ? MenuScreen.None : MenuScreen.Main);
             NativeSmokeTest? scenario = driver == null ? null : highwaySmoke
                 ? new HighwaySmokeTest(renderer, ui, input, driver, settings, dayCycleSmoke)
+                : gameplaySmoke ? new GameplaySmokeTest(renderer, ui, driver)
                 : new MenuSmokeTest(renderer, ui, input, driver, settings, game.Scene);
             return RunFrames(window, game, input, renderer, settings, preferences, scenario);
         }

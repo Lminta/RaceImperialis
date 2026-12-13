@@ -9,8 +9,10 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
 {
     private const string ContactShadow = "textures/highway/car/player-contact-shadow.png";
     private const string Hood = "textures/highway/car/capital-car-hood.png";
+    private const float ExposedBayDrop = .055f;
     private uint _shadowLayer;
-    private uint _hoodLayer;
+    private uint _raisedHoodLayer;
+    private readonly uint[] _hoodLayers = new uint[4];
 
     public TextureCatalog AddTextures(TextureCatalog scene)
     {
@@ -18,7 +20,11 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
         foreach (var model in traffic) textures = model.AddTextures(textures);
         var layers = textures.Layers.ToDictionary();
         _shadowLayer = AddTexture(ContactShadow);
-        _hoodLayer = AddTexture(Hood);
+        _hoodLayers[(int)VehicleDamageStage.Good] = AddTexture(Hood);
+        _hoodLayers[(int)VehicleDamageStage.Slight] = AddTexture("textures/highway/damage/hood-slight.png");
+        _hoodLayers[(int)VehicleDamageStage.Heavy] = AddTexture("textures/highway/damage/hood-heavy.png");
+        _hoodLayers[(int)VehicleDamageStage.Wrecked] = AddTexture("textures/highway/damage/engine-bay.png");
+        _raisedHoodLayer = AddTexture("textures/highway/damage/raised-hood.png");
         return new TextureCatalog(layers, textures.Frames.ToDictionary());
 
         uint AddTexture(string path)
@@ -42,27 +48,50 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
         return new(eye, MathF.Min(.67f, actor.Settings.Height * 1.03f) - .5f, 0);
     }
 
-    public Sprite CreatePlayerHood(CarObject actor)
+    public Sprite CreatePlayerHood(CarObject actor, VehicleDamageStage stage)
     {
         var pose = actor.Transform;
         var settings = actor.Settings;
         var hoodLength = settings.Length * .49f;
         var center = pose.Position + pose.Rotation * ((settings.Length - hoodLength) * .5f);
-        return new(center, _hoodLayer, 0)
+        return new(center, _hoodLayers[(int)stage], 0)
         {
             Kind = SpriteKind.GroundPlane,
             Scale = new(settings.Width, hoodLength),
-            Elevation = MathF.Min(.52f, settings.Height * .78f) - .5f,
+            Elevation = HoodHeight(settings) - .5f - (stage == VehicleDamageStage.Wrecked ? ExposedBayDrop : 0),
             RotationDegrees = MathF.Atan2(pose.Rotation.Y, pose.Rotation.X) * 180 / MathF.PI
         };
     }
 
-    public Sprite CreatePlayerSprite(CarObject actor, CameraView view, bool runningLights, bool highBeam, out Sprite? lamps)
+    public Sprite CreateRaisedHood(CarObject actor, CameraView cockpit, float planeScale, float aspectRatio)
+    {
+        var pose = actor.Transform;
+        var settings = actor.Settings;
+        var scale = new Vector2(settings.Width * .95f, settings.Length * .20f);
+        // The panel folds back against the windshield. Keep its ragged edges and
+        // the impact shake outside the opening, even with a wide field of view.
+        var fittingDistance = .38f * MathF.Min(scale.X, scale.Y * aspectRatio) / planeScale;
+        var distance = MathF.Min(settings.Length * .10f, fittingDistance);
+        var center = cockpit.Position + pose.Rotation * distance;
+        return new(center, _raisedHoodLayer, 0)
+        {
+            Kind = SpriteKind.DirectionalPlane,
+            Scale = scale,
+            Elevation = cockpit.Elevation + scale.Y * .06f,
+            RotationDegrees = MathF.Atan2(-pose.Rotation.Y, -pose.Rotation.X) * 180 / MathF.PI
+        };
+    }
+
+    private static float HoodHeight(CarSettings settings) => MathF.Min(.52f, settings.Height * .78f);
+
+    public Sprite CreatePlayerSprite(CarObject actor, CameraView view, bool runningLights, bool highBeam,
+        VehicleDamageStage stage, out Sprite? lamps)
     {
         var level = player.CreateSprite(actor, view.Position);
         var aboveCar = view.Elevation - level.Elevation;
         var appearance = aboveCar > view.Distance * MathF.Tan(21f * MathF.PI / 180f) ? elevatedPlayer : player;
-        var sprite = appearance == player ? level : appearance.CreateSprite(actor, view.Position);
+        var intact = appearance == player ? level : appearance.CreateSprite(actor, view.Position);
+        var sprite = appearance.ApplyDamage(intact, stage);
 
         var body = actor.Transform;
         var settings = actor.Settings;
@@ -102,7 +131,8 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
             Elevation = (height - 1) * .5f + .004f,
             FacingCamera = true
         };
-        lamps = appearance.LampOverlay(sprite, view.Position, runningLights, actor.Controller.Braking > 0, highBeam);
+        lamps = stage != VehicleDamageStage.Good ? null
+            : appearance.LampOverlay(sprite, view.Position, runningLights, actor.Controller.Braking > 0, highBeam);
         return sprite;
     }
 
@@ -118,6 +148,15 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
     {
         var appearance = traffic[(int)vehicle.Model];
         var sprite = appearance.CreateSprite(vehicle.Car, observer);
+        if (vehicle.Wrecked)
+        {
+            lamps = null;
+            var wreck = appearance.ApplyDamage(sprite, VehicleDamageStage.Wrecked);
+            var angle = sprite.ViewFrame(observer);
+            // Fit the changed silhouette to the same chassis width and tire contact line.
+            var height = sprite.Scale.Y * sprite.ViewWidth(angle) / wreck.ViewWidth(angle);
+            return wreck with { Scale = new(height, height), Elevation = sprite.Elevation + (height - sprite.Scale.Y) * .5f };
+        }
         lamps = appearance.LampOverlay(sprite, observer, runningLights, vehicle.Car.Controller.Braking > 0);
         return sprite;
     }

@@ -126,6 +126,21 @@ public sealed class GeneratedHighway : IMap
         return section.OpposingRamp?.Sample(fraction);
     }
 
+    // Compare two lateral positions at the same station along the highway. Median
+    // barriers can be ray-transparent, and a lone crate doesn't divide the road.
+    internal bool ConnectedAcrossRoad(float y, float firstX, float secondX)
+    {
+        var row = (int)y;
+        var obstacle = _window.Sections[row / SectionLength].Obstacle;
+        var left = (int)MathF.Min(firstX, secondX);
+        var right = (int)MathF.Max(firstX, secondX);
+        if (left < 0 || right >= WindowWidth) return false;
+        for (var x = left; x <= right; x++)
+            if (!NavigationMap.IsWalkable(x, row) && _window.Tiles[x][row] != obstacle?.ObjectId)
+                return false;
+        return true;
+    }
+
     internal RoadCrossSection TrafficRoadAt(float y, int direction, bool usesRamp)
     {
         var (section, fraction) = SectionAt(y);

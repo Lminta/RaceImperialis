@@ -84,7 +84,7 @@ Defined in [Sprite.cs](Engine/WolfSlop.Engine/World/Sprite.cs), [MapObjects.cs](
 | --- | --- | --- | --- |
 | **Billboard** | `Kind = Billboard`, `FacingCamera = true` | Camera-facing quad with angled normal for soft curved shading. Props, pedestrians, trees, lamps, smoke, effects. | Used |
 | **Fixed Axis-Aligned Plane** | `PlaneAxis = "x"` or `"y"` (`FixedPlane \| PlaneNormalX/Y`) | World-aligned vertical quad using full `[0..1]` UV and exact homogeneous clip-space clipping (safe even when camera passes beside/through the plane). Fences, grates, signs, banners, walls with alpha cutouts. | Used (fences, signs, banners, barriers) |
-| **Fixed Rotated Plane** | Explicit `Kind = SpriteKind.DirectionalPlane` with `RotationDegrees` | World-aligned vertical quad with a fixed horizontal normal angle. Supports a single texture for joined panels at any angle. | Used on roadside fences and field walls |
+| **Fixed Rotated Plane** | Explicit `Kind = SpriteKind.DirectionalPlane` with `RotationDegrees` | World-aligned vertical quad with a fixed horizontal normal angle. Supports a single texture for joined panels at any angle. | Used on roadside fences, field walls and the buckled cockpit hood |
 | **World-Anchored Directional Plane** | `FacingCamera = false` + `Atlas` (`Directions > 1`) (`FixedPlane \| DirectionalPlane`) | Quad normal locks to the selected azimuth sector's world angle instead of spinning toward the camera. Vehicles, **fixed-orientation roadside houses/buildings with multi-angle depth**. | Used for cars; *unused for roadside buildings* |
 | **Ground Plane / Horizontal Quad** | `Kind = SpriteKind.GroundPlane`, `RotationDegrees`, `Elevation` | Lies flat in XY at `z = 0.5 + Elevation`, rotated by arbitrary `RotationDegrees`, normal `(0,0,1)`, specular disabled. When `Elevation <= -0.49f`, sorted beneath all other sprites (**floor decals**: shadows, skidmarks, puddles, finish lines, emblems). When `Elevation > -0.49f`, depth-sorted normally (**elevated surfaces**: car hood, canopies, platforms). | Used only for player contact shadow & cockpit hood; *unused for traffic shadows, skidmarks, road decals* |
 | **Sliding Door Panel** | `DoorNormalX/Y` (+ optional `Opaque`) | Cropped sliding panel synced to `DoorSystem.Openness`. | *Unused* |
@@ -172,7 +172,7 @@ Defined in `Engine/WolfSlop.Engine/Physics/`, `Engine/WolfSlop.Engine/Actors/`, 
 ### 5.3 Spatial Sensors, Paths & Interaction (Underused!)
 - **`DirectedGate`** ([DirectedGate.cs](Engine/WolfSlop.Engine/World/DirectedGate.cs)):
   - Finite directed 2D trigger segment (`Center`, `Direction`, `HalfWidth`). `Crossed(from, to)` returns exact forward crossing fraction `[0..1]` or `null`.
-  - *Unused in Race Imperialis* — ready-made for **duel start/finish lines, checkpoints, distance-interval pursuit checks, overtake confirmation planes, and ramp/district triggers**.
+  - Used by [OvertakeTracker.cs](RaceImperialis/Game/Gameplay/Absolution/OvertakeTracker.cs) to confirm rear-bumper clearance in relative coordinates. Also suitable for duel start and finish lines, checkpoints and ramp triggers.
 - **`PolylinePath`** ([PolylinePath.cs](Engine/WolfSlop.Engine/Navigation/PolylinePath.cs)):
   - BVH-indexed open or looping 2D polyline with `Length`, `Point(distance)`, and fast local-window `Project(position, near)` with automatic global fallback.
   - *Unused in Race Imperialis* — ready-made for **rival/police racing lines, continuous distance-along-route tracking, pursuit gap measurement, and handcrafted duel courses**.
@@ -273,7 +273,7 @@ Before implementing planned features from [GAME_DESIGN.md](GAME_DESIGN.md), chec
 
 Keep these concrete constraints in mind during design and implementation:
 
-1. **256 texture-array layer cap (`TextureCatalog.MaxLayers = 256`)** and **128 MB VRAM texture-array budget**: every wall, floor, ceiling, single sprite, and **every individual atlas frame** consumes one layer. `SdlSceneRenderer` auto-caps per-layer resolution to the largest power-of-two `<= 2048` that fits `128 MB` across all layers (`sqrt(128 MB / (4 * layers * 4/3))`). Prefer `SwapRedBlue`/`SwapRedGreen`, shared textures, and compact atlases to preserve sharpness and stay under 256 layers.
+1. **384 texture-array layer cap (`TextureCatalog.MaxLayers = 384`)** and **128 MB VRAM texture-array budget**. Each wall, floor, ceiling, standalone sprite and individual atlas frame consumes one layer. Capital Highway uses 369 layers with 16-direction damage atlases and requires GPU support for that array depth. `SdlSceneRenderer` caps per-layer resolution to the largest power of two up to 2048 that fits the budget. Use `SwapRedBlue`/`SwapRedGreen`, shared textures and compact atlases to control the layer count.
 2. **64 visible local lights per frame (`MaxGpuLights = 64`)**: `SdlSceneRenderer` frustum-culls and sorts by distance (`distance - reach * 0.25f`). Avoid spamming huge-range lights; keep ranges tight so nearby vehicle/hero lights win.
 3. **Shader raymarch step caps**:
    - `traceUpper` & `isOccludedByUpper`: **128** DDA steps

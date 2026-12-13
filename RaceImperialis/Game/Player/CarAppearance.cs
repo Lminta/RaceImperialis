@@ -9,6 +9,10 @@ public sealed class CarAppearance : ICharacterAppearance
     private readonly CarSettings _settings;
     private readonly string? _lampTexture;
     private uint? _lampLayer;
+    private readonly Dictionary<VehicleDamageStage, uint> _damageLayers = [];
+    internal sealed record DamageVariant(string Texture, SpriteAtlas Atlas);
+    internal IReadOnlyDictionary<VehicleDamageStage, DamageVariant> DamageVariants { get; init; } =
+        new Dictionary<VehicleDamageStage, DamageVariant>();
     public uint FirstLayer { get; private set; }
 
     public CarAppearance(SpriteDefinition definition, CarSettings settings, string? lampTexture = null)
@@ -28,11 +32,19 @@ public sealed class CarAppearance : ICharacterAppearance
         var atlas = _definition.Atlas!;
         var layers = scene.Layers.ToDictionary();
         var frames = scene.Frames.ToDictionary();
-        FirstLayer = AddAtlas(_definition.Texture!);
-        _lampLayer = _lampTexture == null ? null : AddAtlas(_lampTexture);
+        FirstLayer = AddAtlas(_definition.Texture!, atlas);
+        _lampLayer = _lampTexture == null ? null : AddAtlas(_lampTexture, atlas);
+        _damageLayers.Clear();
+        foreach (var (stage, variant) in DamageVariants)
+        {
+            if (variant.Atlas.Directions != atlas.Directions || variant.Atlas.Frames.Length != atlas.Directions ||
+                variant.Atlas.Frames.Any(frame => frame.Width <= 0 || frame.Height <= 0))
+                throw new InvalidDataException($"Invalid directional frames for {variant.Texture}.");
+            _damageLayers.Add(stage, AddAtlas(variant.Texture, variant.Atlas));
+        }
         return new TextureCatalog(layers, frames);
 
-        uint AddAtlas(string texture)
+        uint AddAtlas(string texture, SpriteAtlas atlas)
         {
             var directions = (uint)atlas.Directions;
             uint first = 0;
@@ -48,6 +60,11 @@ public sealed class CarAppearance : ICharacterAppearance
             return first;
         }
     }
+
+    internal Sprite ApplyDamage(Sprite body, VehicleDamageStage stage) =>
+        _damageLayers.TryGetValue(stage, out var layer)
+            ? body with { TextureLayer = layer, Atlas = DamageVariants[stage].Atlas }
+            : body;
 
     internal Sprite? LampOverlay(Sprite body, Vector2 observer, bool runningLights, bool braking, bool highBeam = false)
     {

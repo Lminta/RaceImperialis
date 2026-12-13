@@ -11,6 +11,7 @@ public enum MenuScreen
     None,
     Main,
     Pause,
+    Results,
     Options,
     Graphics,
     Audio
@@ -27,7 +28,10 @@ public sealed class NativeMenu
     private readonly Action _onRestart;
     private readonly Action _onExitToMainMenu;
     private readonly Action _onExitApp;
-    private readonly UiText _controlsHint;
+    private readonly UiText _controlsHint, _balances, _warning;
+    private readonly UiButton _exit;
+    private readonly ResultsMenu _results;
+    private Action? _exitEarly;
     private readonly UiPanel _overlay, _scrim;
     private readonly UiImage _mainBackground, _pauseBackground;
     private readonly UiPanel _mainPanel, _pausePanel, _optionsPanel;
@@ -53,7 +57,9 @@ public sealed class NativeMenu
         Action onExitApp,
         Action<RendererSettings> applyGraphics,
         Action<SoundSettings> applyAudio,
-        MenuScreen initialScreen = MenuScreen.Main)
+        MenuScreen initialScreen = MenuScreen.Main,
+        Action? onFreeDrive = null,
+        RunDefinition? runDefinition = null)
     {
         _document = document;
         _onStart = onStart;
@@ -96,7 +102,17 @@ public sealed class NativeMenu
         // Main menu
         _mainPanel = _overlay.Add(Card("menu-main", 340, leftAnchored: true));
         _mainPanel.Add(Heading("menu-title", "RACE IMPERIALIS", 28));
-        MenuButton(_mainPanel, "menu-start", "Start", () => { Close(); _onStart(); });
+        _balances = _mainPanel.Add(new UiText("menu-balances") { Font = new(Size: 14), Style = new() { Color = "#e2bd79" } });
+        _warning = _mainPanel.Add(ErrorText("menu-save-warning"));
+        if (runDefinition != null)
+            _mainPanel.Add(new UiText("menu-objective")
+            {
+                Text = "Keep driving until the tank is empty. Pass civilians to absolve them.",
+                Font = new(Size: 13), Wrap = true, Style = new() { Width = UiLength.Percent(1) }
+            });
+        MenuButton(_mainPanel, "menu-start", "Start Run", () => { Close(); _onStart(); });
+        if (onFreeDrive != null)
+            MenuButton(_mainPanel, "menu-free", "Free Drive", () => { Close(); onFreeDrive(); });
         MenuButton(_mainPanel, "menu-options", "Options", () => OpenOptions(MenuScreen.Main));
         MenuButton(_mainPanel, "menu-exit", "Exit", () => _onExitApp());
 
@@ -106,7 +122,13 @@ public sealed class NativeMenu
         MenuButton(_pausePanel, "pause-continue", "Continue", () => { Close(); _onContinue(); });
         MenuButton(_pausePanel, "pause-restart", "Restart", () => { Close(); _onRestart(); });
         MenuButton(_pausePanel, "pause-options", "Options", () => OpenOptions(MenuScreen.Pause));
-        MenuButton(_pausePanel, "pause-exit", "Exit", () => { ShowMainMenu(); _onExitToMainMenu(); });
+        _exit = MenuButton(_pausePanel, "pause-exit", "Exit", () =>
+        {
+            if (_exitEarly != null) _exitEarly();
+            else ReturnToMain();
+        });
+        _results = new(() => { Close(); _onRestart(); }, ReturnToMain);
+        _overlay.Add(_results.Panel);
 
         // Options hub
         _optionsPanel = _overlay.Add(Card("menu-options-panel", 380));
@@ -123,6 +145,41 @@ public sealed class NativeMenu
         if (initialScreen == MenuScreen.Main) ShowMainMenu();
         else if (initialScreen == MenuScreen.Pause) ShowPauseMenu();
         else Close();
+    }
+
+    internal void SetProfile(ProfileStore profile)
+    {
+        _balances.Text = $"Reputation  {profile.Current.Reputation}     ·     Money  {profile.Current.Money}";
+        SetError(_warning, profile.Warning ?? "");
+    }
+
+    internal void BindRun(RunSession run)
+    {
+        _exitEarly = run.ExitEarly;
+        _exit.Text = "End Run Early";
+    }
+
+    internal void ShowResults(RunResult result, ProfileStore profile)
+    {
+        SetProfile(profile);
+        _results.Update(result, profile);
+        _returnTo = MenuScreen.Pause;
+        Show(MenuScreen.Results);
+    }
+
+    internal void UpdateHint(double seconds, bool hasDashboardReadouts)
+    {
+        _controlsHint.Visible = !IsOpen && seconds < 7;
+        if (!_controlsHint.Visible) return;
+        // Keep the introductory hint above the dashboard instruments in cockpit view.
+        var anchor = new Vector2(1, hasDashboardReadouts ? .67f : 1f);
+        if (_controlsHint.Style.Anchor != anchor) _controlsHint.Style = _controlsHint.Style with { Anchor = anchor };
+    }
+
+    private void ReturnToMain()
+    {
+        ShowMainMenu();
+        _onExitToMainMenu();
     }
 
     public void ShowMainMenu()
@@ -161,6 +218,7 @@ public sealed class NativeMenu
         _overlay.Visible = false;
         _mainPanel.Visible = false;
         _pausePanel.Visible = false;
+        _results.Panel.Visible = false;
         _optionsPanel.Visible = false;
         _graphics.Panel.Visible = false;
         _audio.Panel.Visible = false;
@@ -190,6 +248,9 @@ public sealed class NativeMenu
             case MenuScreen.Audio:
                 _audio.Cancel();
                 break;
+            case MenuScreen.Results:
+                ReturnToMain();
+                break;
             case MenuScreen.Main:
                 break;
         }
@@ -202,11 +263,16 @@ public sealed class NativeMenu
         _mainPanel.Style = _mainPanel.Style with
         {
             Width = MathF.Min(340, MathF.Max(240, viewport.X - 48)),
+            Scale = new(Math.Min(1, viewport.Y / 392)),
             Anchor = viewport.X < 680 ? new(.5f) : new(.07f, .5f),
             Pivot = viewport.X < 680 ? new(.5f) : new(0, .5f)
         };
         _pausePanel.Style = _pausePanel.Style with { Width = MathF.Min(340, MathF.Max(240, viewport.X - 32)) };
         _optionsPanel.Style = _optionsPanel.Style with { Width = MathF.Min(380, MathF.Max(260, viewport.X - 32)) };
+        _results.Panel.Style = _results.Panel.Style with
+        {
+            Scale = new(Math.Min(1, Math.Min(viewport.X / 420, viewport.Y / 395)))
+        };
         _graphics.Resize(viewport);
         _audio.Resize(viewport);
     }
@@ -237,6 +303,7 @@ public sealed class NativeMenu
         _scrim.Style = _scrim.Style with { Background = mainFlow && screen == MenuScreen.Main ? "#070c1438" : "#070c1480" };
         _mainPanel.Visible = screen == MenuScreen.Main;
         _pausePanel.Visible = screen == MenuScreen.Pause;
+        _results.Panel.Visible = screen == MenuScreen.Results;
         _optionsPanel.Visible = screen == MenuScreen.Options;
         _graphics.Panel.Visible = screen == MenuScreen.Graphics;
         _audio.Panel.Visible = screen == MenuScreen.Audio;
@@ -244,6 +311,7 @@ public sealed class NativeMenu
         {
             MenuScreen.Main => _mainPanel,
             MenuScreen.Pause => _pausePanel,
+            MenuScreen.Results => _results.Panel,
             MenuScreen.Options => _optionsPanel,
             MenuScreen.Graphics => _graphics.Panel,
             MenuScreen.Audio => _audio.Panel,

@@ -22,6 +22,8 @@ internal sealed class CockpitSpeedDisplay
     ];
 
     private readonly UiCanvas _digits;
+    private readonly UiPanel _fuel;
+    private readonly UiText _fuelPercent;
     private string? _speed;
 
     public CockpitSpeedDisplay(UiPanel cockpit)
@@ -36,10 +38,31 @@ internal sealed class CockpitSpeedDisplay
             Text = "km/h", Font = new("monospace", 17, 700),
             Style = new() { Position = new(618, 747), Color = "#e8a251" }
         });
+        _fuel = cockpit.Add(new UiPanel("view.fuel")
+        {
+            Style = new() { Position = new(407, 751), Width = 76, Height = 55 }, Visible = false
+        });
+        _fuel.Add(new UiText("view.fuel-label")
+        {
+            Text = "FUEL", Font = new("monospace", 19, 700), TextAlignment = UiAlignment.Center,
+            Style = new() { Width = 76, Color = "#e8a251" }
+        });
+        _fuelPercent = _fuel.Add(new UiText("view.fuel-percent")
+        {
+            Font = new("monospace", 27, 700), TextAlignment = UiAlignment.Center,
+            Style = new() { Position = new(0, 18), Width = 76, Color = "#ffbe62" }
+        });
     }
 
-    public void Update(string speed)
+    public void Update(string speed, int? fuel)
     {
+        _fuel.Visible = fuel.HasValue;
+        if (fuel is { } percent)
+        {
+            _fuelPercent.Text = $"{percent}%";
+            var color = percent <= 15 ? "#ffa18a" : "#ffbe62";
+            if (_fuelPercent.Style.Color != color) _fuelPercent.Style = _fuelPercent.Style with { Color = color };
+        }
         if (speed == _speed) return;
         _speed = speed;
         _digits.Label = speed + " km/h";

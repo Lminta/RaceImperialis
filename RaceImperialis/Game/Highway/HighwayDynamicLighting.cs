@@ -11,16 +11,17 @@ internal static class HighwayDynamicLighting
     private const float BeaconRange = 60;
 
     public static Light[] Capture(GeneratedHighway map, CarObject player, HighwayTraffic? traffic,
-        Vector2 observer, double drivingSeconds, bool highBeam = false)
+        Vector2 observer, double drivingSeconds, bool highBeam = false, bool playerWrecked = false)
     {
         var runningLights = map.VehicleRunningLightsOn;
         var lights = new List<Light>();
-        AddCarLights(lights, player, runningLights, isPlayer: true, showTaillights: true, highBeam: highBeam);
+        if (!playerWrecked)
+            AddCarLights(lights, player, runningLights, isPlayer: true, showTaillights: true, highBeam: highBeam);
         if (traffic != null)
         {
             var range = runningLights ? TrafficHeadlightRange : TrafficTaillightRange;
             var nearby = traffic.Vehicles
-                .Where(vehicle => runningLights || vehicle.Car.Controller.Braking > 0)
+                .Where(vehicle => !vehicle.Wrecked && (runningLights || vehicle.Car.Controller.Braking > 0))
                 .Select(vehicle => (vehicle.Car, DistanceSquared: Vector2.DistanceSquared(vehicle.Car.Transform.Position, observer)))
                 .Where(item => item.DistanceSquared <= range * range)
                 .OrderBy(item => item.DistanceSquared)

@@ -363,7 +363,8 @@ internal static class HighwayTrafficChecks
         blockedVehicle.Driver.Update(blocked.Map, blockedVehicle.Car, occupied, FrameTime / 1000);
         Check(blockedVehicle.Driver.Braking && blockedVehicle.Driver.Steering > 0 && blockedVehicle.Driver.TargetLane == blockedLane,
             "A honked-at driver with no gap should slow and move aside within its lane.");
-        CheckPanicSwerves(blocked.Map, gameplay.Traffic.CreateCarSettings(gameplay.Car), Check);
+        CheckPanicSwerves(blocked.Map, gameplay.Traffic.CreateCarSettings(gameplay.Car),
+            gameplay.Traffic.WallWreckImpactKph, Check);
 
         var hornKey = new KeyboardState();
         var hornRun = await new GameSceneLoader(assets, graphics, slowerTraffic).LoadHighwayAsync(seed);
@@ -416,7 +417,8 @@ internal static class HighwayTrafficChecks
         return count;
     }
 
-    private static void CheckPanicSwerves(GeneratedHighway map, CarSettings settings, Action<bool, string> check)
+    private static void CheckPanicSwerves(GeneratedHighway map, CarSettings settings, float wallWreckImpactKph,
+        Action<bool, string> check)
     {
         const float speed = 7;
         var y = -map.FirstSection * GeneratedHighway.SectionLength + 7;
@@ -424,20 +426,24 @@ internal static class HighwayTrafficChecks
         var outsideLane = GeneratedHighway.FirstLane + road.LaneCount - 1;
         var wallDriver = new HighwayTrafficDriver(outsideLane, speed, new Random(1), 1, usesRamp: false);
         using var wallCar = CreateCar(wallDriver, outsideLane);
+        var wreckSpeed = wallWreckImpactKph / GameplaySettings.KilometersPerHourPerBlockPerSecond;
+        var wallVehicle = new HighwayTraffic.Vehicle(1, wallCar, wallDriver, CivilianModel.Wagon, wreckSpeed);
         var observations = new HighwayTrafficLane[GeneratedHighway.MaxLanes];
         var wallImpact = false;
         var crossedEdge = false;
         wallCar.Controller.WorldImpact += _ => wallImpact = true;
         TriggerPanic(wallDriver, wallCar, outsideLane);
-        for (var i = 0; i < 87; i++)
+        for (var i = 0; i < 87 && !wallVehicle.Wrecked; i++)
         {
             wallDriver.Update(map, wallCar, observations, FrameTime / 1000);
-            wallCar.Update(FrameTime);
+            wallVehicle.Update(FrameTime);
             var position = wallCar.Transform.Position;
             crossedEdge |= position.X > map.RoadAt(position.Y).RightEdge;
         }
         check(crossedEdge && wallImpact,
             "A trapped driver should swerve across the shoulder and be able to strike the roadside wall.");
+        check(wallVehicle.Wrecked && wallCar.Controller.Speed == 0,
+            "A hard panic collision with a roadside wall should leave a stationary wreck.");
 
         var innerLane = outsideLane - 1;
         var panicDriver = new HighwayTrafficDriver(innerLane, speed, new Random(2), 1, usesRamp: false);

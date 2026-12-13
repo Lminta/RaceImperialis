@@ -8,21 +8,58 @@ internal enum CivilianModel { Wagon, Sedan, Hatchback }
 
 internal sealed class HighwayTraffic : IDisposable
 {
-    internal sealed record Vehicle(int Id, CarObject Car, HighwayTrafficDriver Driver, CivilianModel Model);
+    internal sealed class Vehicle
+    {
+        public int Id { get; }
+        public CarObject Car { get; }
+        public HighwayTrafficDriver Driver { get; }
+        public CivilianModel Model { get; }
+        public bool Wrecked { get; private set; }
+
+        public Vehicle(int id, CarObject car, HighwayTrafficDriver driver, CivilianModel model, float wallWreckSpeed)
+        {
+            Id = id;
+            Car = car;
+            Driver = driver;
+            Model = model;
+            // A fixed obstacle needs less closing speed to disable a civilian car.
+            car.Controller.WorldImpact += impact =>
+            {
+                if (impact.Speed >= wallWreckSpeed) Wrecked = true;
+            };
+        }
+
+        public void Update(float milliseconds)
+        {
+            if (Wrecked) return;
+            Car.Update(milliseconds);
+            // WorldImpact fires inside the controller. Stop at its resolved pose.
+            if (Wrecked) Stop();
+        }
+
+        public void ObserveImpact(float speed, float threshold)
+        {
+            if (Wrecked || speed < threshold) return;
+            Wrecked = true;
+            Stop();
+        }
+
+        private void Stop() => Car.Controller.ResolveCarContact(Car.Transform.Position, Vector2.Zero);
+    }
 
     internal const float MaxFrameMilliseconds = 100;
-    private const float StepMilliseconds = 1000f / 120;
     private const float SpawnDistance = GeneratedHighway.MaxRenderDistance + 8;
     private const float RetireDistance = SpawnDistance + 9;
     private readonly HighwayTrafficSettings _traffic;
     private readonly float _meanCruiseSpeed;
+    private readonly float _wreckSpeed;
+    private readonly float _wallWreckSpeed;
     private readonly GeneratedHighway _road;
     private readonly CarSettings _settings;
     private readonly OrientedBoxCollider _collider;
     private readonly Random _random;
     private readonly Random _opposingRandom;
     private readonly List<Vehicle> _vehicles = [];
-    private double _accumulator;
     private float _spawnCheck;
     private int _nextId;
 
@@ -30,6 +67,8 @@ internal sealed class HighwayTraffic : IDisposable
     {
         _road = road;
         _traffic = traffic;
+        _wreckSpeed = traffic.WreckImpactKph / GameplaySettings.KilometersPerHourPerBlockPerSecond;
+        _wallWreckSpeed = traffic.WallWreckImpactKph / GameplaySettings.KilometersPerHourPerBlockPerSecond;
         _settings = traffic.CreateCarSettings(player);
         _meanCruiseSpeed = (traffic.MinimumCruiseKph * .5f + traffic.MaximumCruiseKph * .5f)
             * (_settings.Asphalt.MaxForwardSpeed / traffic.MaximumCruiseKph);
@@ -47,7 +86,6 @@ internal sealed class HighwayTraffic : IDisposable
 
     public void ResetTiming()
     {
-        _accumulator = 0;
         foreach (var vehicle in _vehicles) vehicle.Car.Controller.ResetTiming();
     }
 
@@ -60,20 +98,9 @@ internal sealed class HighwayTraffic : IDisposable
         }
     }
 
-    public void Update(CarObject player, float milliseconds, List<SfxImpact> impacts, bool hornWarning = false)
+    public void Step(CarObject player, List<SfxImpact> impacts, bool hornWarning, RunSession? run)
     {
-        if (!float.IsFinite(milliseconds) || milliseconds <= 0) return;
-        _accumulator += Math.Min(milliseconds, MaxFrameMilliseconds);
-        while (_accumulator + .0001 >= StepMilliseconds)
-        {
-            Step(player, impacts, hornWarning);
-            _accumulator = Math.Max(0, _accumulator - StepMilliseconds);
-        }
-    }
-
-    private void Step(CarObject player, List<SfxImpact> impacts, bool hornWarning)
-    {
-        const float seconds = StepMilliseconds / 1000;
+        const float seconds = GameScene.StepMilliseconds / 1000;
         var playerPosition = player.Transform.Position;
         _spawnCheck -= seconds;
         if (_spawnCheck <= 0)
@@ -90,29 +117,43 @@ internal sealed class HighwayTraffic : IDisposable
         Span<HighwayTrafficLane> lanes = stackalloc HighwayTrafficLane[GeneratedHighway.MaxLanes];
         foreach (var vehicle in _vehicles)
         {
+            if (vehicle.Wrecked) continue;
             var playerPassing = ObserveLanes(vehicle, player, lanes, hornWarning);
             vehicle.Driver.Update(_road, vehicle.Car, lanes, seconds, playerPassing);
         }
-        player.Update(StepMilliseconds);
-        foreach (var vehicle in _vehicles) vehicle.Car.Update(StepMilliseconds);
+        player.Update(GameScene.StepMilliseconds);
+        foreach (var vehicle in _vehicles) vehicle.Update(GameScene.StepMilliseconds);
 
         for (var i = 0; i < _vehicles.Count; i++)
         {
             var vehicle = _vehicles[i];
-            if (CarContact.Resolve(player, vehicle.Car, _road.NavigationMap, seconds, firstStopped: false, secondStopped: false) is { } hit)
+            if (CarContact.Resolve(player, vehicle.Car, _road.NavigationMap, seconds, firstStopped: false,
+                secondStopped: vehicle.Wrecked) is { } hit)
             {
+                run?.Impact(vehicle.Id, hit.Speed);
+                vehicle.ObserveImpact(hit.Speed, _wreckSpeed);
                 player.Look.TriggerImpact(hit.Speed);
                 if (impacts.Count < 64) impacts.Add(new(unchecked(1000 + vehicle.Id), hit.Position, "car", hit.Speed));
             }
             for (var j = i + 1; j < _vehicles.Count; j++)
-                CarContact.Resolve(vehicle.Car, _vehicles[j].Car, _road.NavigationMap, seconds, firstStopped: false, secondStopped: false);
+            {
+                var other = _vehicles[j];
+                if (vehicle.Wrecked && other.Wrecked) continue;
+                if (CarContact.Resolve(vehicle.Car, other.Car, _road.NavigationMap, seconds, vehicle.Wrecked, other.Wrecked) is { } collision)
+                {
+                    vehicle.ObserveImpact(collision.Speed, _wreckSpeed);
+                    other.ObserveImpact(collision.Speed, _wreckSpeed);
+                }
+            }
         }
 
         for (var i = _vehicles.Count - 1; i >= 0; i--)
         {
+            if (!_vehicles[i].Wrecked) run?.Passes.Observe(_road, player, _vehicles[i]);
             var y = _vehicles[i].Car.Transform.Position.Y;
             if (y >= 3 && y <= GeneratedHighway.WindowLength - 3 &&
                 MathF.Abs(y - player.Transform.Position.Y) <= RetireDistance) continue;
+            run?.Retire(_vehicles[i].Id);
             _vehicles[i].Car.Dispose();
             _vehicles.RemoveAt(i);
         }
@@ -211,9 +252,17 @@ internal sealed class HighwayTraffic : IDisposable
             }
             foreach (var other in _vehicles)
             {
-                if (other.Id == vehicle.Id || other.Driver.DirectionSign != direction ||
-                    other.Driver.Lane != lane && other.Driver.TargetLane != lane) continue;
+                if (other.Id == vehicle.Id) continue;
                 var otherPosition = other.Car.Transform.Position;
+                if (other.Wrecked)
+                {
+                    var laneCenter = _road.TrafficRoadAt(otherPosition.Y, direction, usesRamp).LaneCenter(lane);
+                    if (MathF.Abs(otherPosition.X - laneCenter) < collisionWidth)
+                        observation = ObserveVehicle(observation, direction * (otherPosition.Y - position.Y), 0, vehicleSpeed);
+                    continue;
+                }
+                if (other.Driver.DirectionSign != direction ||
+                    other.Driver.Lane != lane && other.Driver.TargetLane != lane) continue;
                 if (other.Driver.UsesRamp != usesRamp &&
                     MathF.Abs(otherPosition.X - _road.TrafficRoadAt(otherPosition.Y, direction, usesRamp).LaneCenter(lane)) >
                     _settings.Width + .25f) continue;
@@ -280,7 +329,7 @@ internal sealed class HighwayTraffic : IDisposable
             car.Controller.ResolveCarContact(position, heading * cruise);
             var id = ++_nextId;
             var model = HighwayDistricts.TrafficModel(_road.DistrictAt(y), HighwayGeometry.Mix(_road.Seed, id));
-            _vehicles.Add(new(id, car, driver, model));
+            _vehicles.Add(new(id, car, driver, model, _wallWreckSpeed));
             return;
         }
     }

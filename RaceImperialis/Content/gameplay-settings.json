@@ -1,4 +1,33 @@
 {
+  "run": {
+    "durationSeconds": 75
+  },
+  "inactivity": {
+    "enabled": true,
+    "timeoutSeconds": 15,
+    "displacementMeters": 20,
+    "warningSeconds": 5
+  },
+  "absolution": {
+    "baseReputation": 5,
+    "speedBonusStepKph": 10,
+    "donationChance": 0.25,
+    "minimumDonation": 5,
+    "maximumDonation": 15
+  },
+  "durability": {
+    "maximum": 100,
+    "minimumImpactKph": 10,
+    "fatalImpactKph": 250,
+    "maximumHandlingPenalty": 0.15,
+    "civilianPenaltyStepKph": 10
+  },
+  "settlement": {
+    "earlyExitReputation": 0.5,
+    "defeatReputation": 0,
+    "earlyExitMoney": 1,
+    "defeatMoney": 1
+  },
   "dayCycle": {
     "daySeconds": 75,
     "eveningSeconds": 75,
@@ -10,7 +39,9 @@
     "minimumCruiseKph": 64,
     "maximumCruiseKph": 96,
     "spawnSpacing": 21,
-    "hornInfluence": 1
+    "hornInfluence": 1,
+    "wreckImpactKph": 125,
+    "wallWreckImpactKph": 45
   },
   "cameraShake": {
     "mudAmplitude": 0.004,

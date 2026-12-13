@@ -24,10 +24,16 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     private MusicPlayer? _music;
     private SfxSystem? _sfx;
     private MusicDefinition? _soundtrack;
+    internal ProfileStore Profile { get; init; } = new(null);
+    private bool _timedRun;
     private bool _restart;
     private bool _needsFreshRun;
     private bool _pendingPauseBackdrop;
     private bool _forceWorldRenderForBackdrop;
+    private const float WreckRevealSeconds = 3;
+    private RunResult? _wreckReveal;
+    private float _wreckSeconds;
+    internal bool ShowingWreck => _wreckReveal != null;
     private float _fpsTime;
     private int _frames, _fps;
 
@@ -56,7 +62,9 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             settings,
             preferences,
             audioPreferences,
-            onStart: StartRun,
+            onStart: () => StartRun(true),
+            onFreeDrive: () => StartRun(false),
+            runDefinition: gameplay.Run,
             onContinue: ContinueRun,
             onRestart: Restart,
             onExitToMainMenu: ExitToMainMenu,
@@ -64,6 +72,8 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             applyGraphics: ApplyGraphics,
             applyAudio: ApplyAudio,
             initialScreen: initialScreen);
+        _menu.SetProfile(Profile);
+        if (initialScreen == MenuScreen.None && _timedRun) BindRun();
         ApplyAudio(audioPreferences.Current);
         _fpsTime = 0;
         _frames = 0;
@@ -79,12 +89,12 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     {
         if (_menu == null) return;
         _menu.Close();
-        StartRun();
+        StartRun(true);
     }
 
     public void Pause()
     {
-        if (_menu == null || _menu.IsOpen) return;
+        if (_menu == null || _menu.IsOpen || ShowingWreck) return;
         input.Release();
         _pendingPauseBackdrop = true;
         _forceWorldRenderForBackdrop = false;
@@ -114,12 +124,13 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
 
     public void OnWindowFocusLost()
     {
-        if (_menu != null && !_menu.IsOpen) Pause();
+        if (_menu != null && !_menu.IsOpen && !ShowingWreck) Pause();
         else input.Release();
     }
 
     public void Restart()
     {
+        if (ShowingWreck) return;
         ui.SetDynamicImage(NativeMenu.PauseBackdropSource, null);
         _restart = true;
     }
@@ -127,8 +138,19 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
     public void Frame(float milliseconds, Vector2 viewport, GraphicsPreferences preferences)
     {
         if (_restart) Load(preferences, MenuScreen.None);
+        if (_wreckReveal is { } wreck)
+        {
+            var seconds = Math.Clamp(milliseconds / 1000f, 0, .25f);
+            _wreckSeconds += seconds;
+            if (_wreckSeconds >= WreckRevealSeconds)
+            {
+                _wreckReveal = null;
+                ShowResults(wreck);
+            }
+            else Scene.UpdateWreckCamera(seconds);
+        }
         var wasPaused = Scene.Paused;
-        Scene.SetPaused(MenuOpen);
+        Scene.SetPaused(MenuOpen || ShowingWreck);
         var highway = Scene.Map;
         var firstSection = highway.FirstSection;
         Scene.Update(wasPaused != Scene.Paused ? 0 : Math.Min(100, milliseconds));
@@ -137,7 +159,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
         _music?.SetPlaying(!Scene.Paused);
         _music?.Update();
         var frame = Scene.CaptureFrame();
-        _sfx?.Update(Scene.CaptureAudioFrame(frame, !Scene.Paused, milliseconds / 1000));
+        _sfx?.Update(Scene.CaptureAudioFrame(frame, !Scene.Paused || ShowingWreck, milliseconds / 1000));
         renderer.Render(frame);
         _frames++;
         _fpsTime += milliseconds;
@@ -149,15 +171,48 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
             CapturePauseBackdrop(frame, viewport, _forceWorldRenderForBackdrop);
             _forceWorldRenderForBackdrop = false;
         }
-        _hud!.Update(Scene, frame, viewport, _fps, showGameplayHud: !_menu.IsMainMenuFlow);
+        _menu.UpdateHint(ShowingWreck ? double.PositiveInfinity : Scene.DrivingSeconds,
+            Scene.Run != null && frame.FirstPerson.Kind == FirstPersonViewKind.Cockpit);
+        _hud!.Update(Scene, frame, viewport, _fps, showGameplayHud: !MenuOpen);
         ui.Render(Document.BuildFrame(viewport, ui));
         renderer.Present(ui.Bitmap, renderWorld: !MenuOpen);
     }
 
-    private void StartRun()
+    private void StartRun(bool timed)
     {
+        _timedRun = timed;
         if (_needsFreshRun) Restart();
-        else ContinueRun();
+        else
+        {
+            if (timed) BindRun();
+            ContinueRun();
+        }
+    }
+
+    private void BindRun()
+    {
+        var run = Scene.BeginRun();
+        _hud!.BindRun(run);
+        _menu!.BindRun(run);
+        run.RunEnded += result =>
+        {
+            Profile.Bank(result);
+            Scene.SetPaused(true);
+            if (result.Outcome == RunOutcome.Wrecked)
+            {
+                _wreckReveal = result;
+                _wreckSeconds = 0;
+            }
+            else ShowResults(result);
+        };
+    }
+
+    private void ShowResults(RunResult result)
+    {
+        input.Release();
+        _pendingPauseBackdrop = true;
+        _forceWorldRenderForBackdrop = true;
+        _menu!.ShowResults(result, Profile);
     }
 
     private void ContinueRun()
@@ -252,6 +307,7 @@ public sealed class Wolf(DirectoryAssetSource assets, RendererSettings settings,
 
     private void UnloadRun()
     {
+        _wreckReveal = null;
         input.Release();
         ui.SetDynamicImage(NativeMenu.PauseBackdropSource, null);
         _music?.Dispose();
