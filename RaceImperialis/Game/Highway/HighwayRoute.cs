@@ -95,6 +95,8 @@ internal sealed class HighwayRoute(int initialSeed)
         foreach (var tunnel in _transitionTunnels)
             if (tunnel.Contains(section)) return new(SceneryKind.Tunnel, TunnelStyle.Mountain, tunnel);
 
+        if (HighwayDistricts.HasSkyConnector(section)) return new(SceneryKind.Tunnel, TunnelStyle.Building);
+
         var kind = GetScenery(seed, section);
         return new(kind, kind == SceneryKind.Tunnel ? GetTunnelStyle(seed, section) : default);
     }

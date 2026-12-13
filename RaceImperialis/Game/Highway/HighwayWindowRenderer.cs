@@ -57,6 +57,7 @@ internal sealed class HighwayWindowRenderer(TileMap map, HighwayWindow window)
         }
         var sign = (SpriteDefinition)map.Objects[GantrySignSprite];
         var sprites = map.RendererMap.Sprites.Where(sprite => sprite.Tag != PedestrianTag)
+            .Select(sprite => AlignRoadsidePanel(window, sprite))
             .Concat(BuildGantrySigns(window, sign, road, opposing));
         return map.RendererMap with
         {
@@ -75,6 +76,44 @@ internal sealed class HighwayWindowRenderer(TileMap map, HighwayWindow window)
     {
         var road = section.Sample(fraction);
         return new(road.Center, road.NominalHalfWidth);
+    }
+
+    private static Sprite AlignRoadsidePanel(HighwayWindow window, Sprite sprite)
+    {
+        if (sprite.OwnerCell == 0 || (sprite.Kind & SpriteKind.PlaneNormalX) == 0) return sprite;
+        var tile = (int)(sprite.OwnerCell - 1);
+        var x = tile % WindowWidth;
+        var row = tile / WindowWidth;
+        if (!IsFencePanel(window.Tiles[x][row])) return sprite;
+
+        var right = x > window.RoadsideBounds[row].Right;
+        var center = x + .5f;
+        var start = JointAt(row - 1);
+        var end = JointAt(row + 1);
+        var span = new Vector2(end - start, 1f);
+        return sprite with
+        {
+            Position = new((start + end) * .5f, sprite.Position.Y),
+            Kind = SpriteKind.FixedPlane | SpriteKind.DirectionalPlane,
+            RotationDegrees = MathF.Atan2(-span.X, span.Y) * 180f / MathF.PI,
+            Scale = new(span.Length() + .06f, sprite.Scale.Y)
+        };
+
+        float JointAt(int neighborRow)
+        {
+            if (neighborRow <= 0 || neighborRow >= WindowLength - 1) return center;
+            var bounds = window.RoadsideBounds[neighborRow];
+            var neighbor = right ? bounds.Right + 1 : bounds.Left - 1;
+            if (neighbor <= 0 || neighbor >= WindowWidth - 1) return center;
+
+            var neighborTile = window.Tiles[neighbor][neighborRow];
+            if (IsFencePanel(neighborTile)) return (center + neighbor + .5f) * .5f;
+            return neighborTile is StoneWall or FoundryPanel or IndustrialWall or PortalWall or TunnelWall
+                ? Math.Clamp(center, neighbor + .05f, neighbor + .95f)
+                : center;
+        }
+
+        static bool IsFencePanel(int tile) => tile is ResidentialFence or NeighborhoodGate or FieldWall;
     }
 
     private static IEnumerable<Sprite> BuildGantrySigns(HighwayWindow window, SpriteDefinition definition,

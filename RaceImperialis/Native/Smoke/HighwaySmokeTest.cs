@@ -15,6 +15,7 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
     private readonly List<string> _pending = [];
     private readonly HashSet<HighwayDayPhase> _outdoorPhases = [];
     private HighwayDayPhase _lastDayPhase = HighwayDayPhase.Day;
+    private (HighwayDayPhase Phase, string? Texture)? _lastSky;
     private int _columns;
 
     public override float FrameMilliseconds => 1000f / 30;
@@ -46,7 +47,12 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
         Queue("oncoming", frames > 18 && scene.Traffic!.Vehicles.Any(vehicle =>
             vehicle.Driver.DirectionSign < 0 && vehicle.Car.Transform.Position.Y - position.Y is > 4 and < 9));
         if (frames > 19 && currentSection != 0 && !covered && row is >= 8 and <= 14)
-            Queue(highway.DistrictAt(position.Y).ToString().ToLowerInvariant(), true);
+        {
+            var district = highway.DistrictAt(position.Y);
+            if (highway.RendererMap.Sky != HighwayDaylight.For(highway.DayPhase, district).Sky)
+                throw new InvalidOperationException($"The {district} skyline was not ready on leaving the tunnel.");
+            Queue(district.ToString().ToLowerInvariant(), true);
+        }
         if (!checkDayCycle && frames > 19 && !covered && _pending.Count == 0 && !_captured.Contains(SideStreet))
         {
             foreach (var car in highway.ParkedCars)
@@ -69,6 +75,7 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
     public override bool AfterFrame(Wolf game, int frames)
     {
         var scene = game.Scene;
+        CheckSkyTransition(scene);
         if (frames == 12) Capture("highway-cockpit");
         if (frames == 18)
         {
@@ -105,6 +112,19 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
     private void Queue(string name, bool ready)
     {
         if (ready && !_captured.Contains(name)) _pending.Add(name);
+    }
+
+    private void CheckSkyTransition(GameScene scene)
+    {
+        var sky = (scene.Map.DayPhase, scene.Map.RendererMap.Sky?.Texture);
+        if (_lastSky is { } previous && previous != sky)
+        {
+            var frame = scene.CaptureFrame();
+            if (!IsCovered(frame.Map, scene.PlayerPose.Position) || !IsCovered(frame.Map, frame.Position) ||
+                (frame.Lighting ?? frame.Map.Lighting)?.SkyBrightness != 0)
+                throw new InvalidOperationException("The highway changed the sky while it was visible.");
+        }
+        _lastSky = sky;
     }
 
     private bool CaptureDayCycle(GameScene scene, int frames)

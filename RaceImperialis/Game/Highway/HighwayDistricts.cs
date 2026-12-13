@@ -11,6 +11,8 @@ internal static class HighwayDistricts
     public static HighwayDistrict At(long section) => section == 0 ? HighwayDistrict.Residential :
         (HighwayDistrict)(((Math.Abs(section) - 1) / SectionsPerGroup) % 3);
 
+    public static bool HasSkyConnector(long section) => section != 0 && At(section) != At(section - Math.Sign(section));
+
     public static int RoadsideTile(HighwayDistrict district, int row, int distance, bool right) => district switch
     {
         HighwayDistrict.Residential => ResidentialTile(row, distance, right),

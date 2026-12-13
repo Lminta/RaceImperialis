@@ -78,12 +78,13 @@ WolfSlop natively renders true multi-story solid geometry above `z = 1.0`, on **
 
 Defined in [Sprite.cs](Engine/WolfSlop.Engine/World/Sprite.cs), [MapObjects.cs](Engine/WolfSlop.Engine/World/MapObjects.cs), [SdlSceneRenderer.cs](Engine/WolfSlop.Engine.Sdl/Graphics/SdlSceneRenderer.cs), [sprites-vertex.hlsl](Engine/WolfSlop.Engine.Sdl/Shaders/sprites-vertex.hlsl), and [sprites-fragment.hlsl](Engine/WolfSlop.Engine.Sdl/Shaders/sprites-fragment.hlsl).
 
-### 3.1 Five Sprite Geometry Modes (`SpriteKind`)
+### 3.1 Sprite Geometry Modes (`SpriteKind`)
 
 | Mode | Configuration | Behavior & Best Uses | Status in Race Imperialis |
 | --- | --- | --- | --- |
 | **Billboard** | `Kind = Billboard`, `FacingCamera = true` | Camera-facing quad with angled normal for soft curved shading. Props, pedestrians, trees, lamps, smoke, effects. | Used |
 | **Fixed Axis-Aligned Plane** | `PlaneAxis = "x"` or `"y"` (`FixedPlane \| PlaneNormalX/Y`) | World-aligned vertical quad using full `[0..1]` UV and exact homogeneous clip-space clipping (safe even when camera passes beside/through the plane). Fences, grates, signs, banners, walls with alpha cutouts. | Used (fences, signs, banners, barriers) |
+| **Fixed Rotated Plane** | Explicit `Kind = SpriteKind.DirectionalPlane` with `RotationDegrees` | World-aligned vertical quad with a fixed horizontal normal angle. Supports a single texture for joined panels at any angle. | Used on roadside fences and field walls |
 | **World-Anchored Directional Plane** | `FacingCamera = false` + `Atlas` (`Directions > 1`) (`FixedPlane \| DirectionalPlane`) | Quad normal locks to the selected azimuth sector's world angle instead of spinning toward the camera. Vehicles, **fixed-orientation roadside houses/buildings with multi-angle depth**. | Used for cars; *unused for roadside buildings* |
 | **Ground Plane / Horizontal Quad** | `Kind = SpriteKind.GroundPlane`, `RotationDegrees`, `Elevation` | Lies flat in XY at `z = 0.5 + Elevation`, rotated by arbitrary `RotationDegrees`, normal `(0,0,1)`, specular disabled. When `Elevation <= -0.49f`, sorted beneath all other sprites (**floor decals**: shadows, skidmarks, puddles, finish lines, emblems). When `Elevation > -0.49f`, depth-sorted normally (**elevated surfaces**: car hood, canopies, platforms). | Used only for player contact shadow & cockpit hood; *unused for traffic shadows, skidmarks, road decals* |
 | **Sliding Door Panel** | `DoorNormalX/Y` (+ optional `Opaque`) | Cropped sliding panel synced to `DoorSystem.Openness`. | *Unused* |

@@ -30,7 +30,7 @@ Vary solid walls with stretches of mesh fencing or grates that keep the roadside
 | Industrial | Tall foundry halls, workers and flatbeds in loading yards, and animated chimney smoke | Narrower approaches and a longer two-lane stretch. Wagons and sedans. |
 | Agricultural | Grain fields, fortified granaries, worker cottages, and iron wind pumps | Shallow bends and a broad four-lane stretch with open sightlines. Wagons and some hatchbacks. |
 
-Give each environment its own props, textures, and skyline. District fragments join at shared highway connection points and can be driven in either direction. A player can enter any environment at any time of day. The capital uses four painted skies, and the foundry and grain districts use their own panoramas with a lighting grade for each phase.
+Give each environment its own props, textures, and skyline. Covered connectors hide the change of panorama between districts in both directions. A player can enter any environment at any time of day. The capital uses four painted skies, and the foundry and grain districts use their own panoramas with a lighting grade for each phase.
 
 Roadside blocks mix low shops, mid-rise buildings, and set-back skyscrapers with stone buttresses and copper crowns. Side streets branch into the blocks and connect to rear lanes where there is room. People walk on the sidewalks between buildings and civilian cars park along the curb. Farm roads lead between cottages, granaries, and fields. Masonry tunnel covers in built-up districts leave the surrounding blocks visible on the approaches.
 
@@ -121,7 +121,7 @@ The police pursuit, timed finish, endurance, duels, durability, absolution rewar
 
 ## Idea backlog
 
-- Reuse the tunnel skybox switch to reveal a different district on exit. Consider changing roadside fences, surfaces, and structures gradually around the transition.
+- Change roadside fences, surfaces, and structures gradually around district transitions.
 
 Add loose ideas here with the player experience they would support. Put unresolved rules under Open design questions. When a decision is made, fold it into the relevant design section. Update Current build as features land.
 

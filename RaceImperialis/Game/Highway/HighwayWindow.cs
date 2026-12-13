@@ -11,6 +11,7 @@ internal sealed class HighwayWindow
     // Include the next section's first sample so markings interpolate through the last row.
     public HighwaySection[] Sections { get; }
     public int[][] Tiles { get; }
+    public (int Left, int Right)[] RoadsideBounds { get; }
     public BuildingColumn[] RoadsideBuildings { get; }
     public ParkedCivilian[] ParkedCars { get; }
 
@@ -20,9 +21,9 @@ internal sealed class HighwayWindow
         Sections = new HighwaySection[SectionsPerWindow + 1];
         for (var index = 0; index < Sections.Length; index++)
             Sections[index] = route.GetSection(firstSection + index);
-        var roadsideBounds = new (int Left, int Right)[WindowLength];
-        Tiles = BuildTiles(Sections, roadsideBounds);
-        (RoadsideBuildings, ParkedCars) = HighwayDistrictBuildings.Place(Sections, Tiles, roadsideBounds);
+        RoadsideBounds = new (int Left, int Right)[WindowLength];
+        Tiles = BuildTiles(Sections, RoadsideBounds);
+        (RoadsideBuildings, ParkedCars) = HighwayDistrictBuildings.Place(Sections, Tiles, RoadsideBounds);
     }
 
     private static int[][] BuildTiles(HighwaySection[] sections, (int Left, int Right)[] roadsideBounds)

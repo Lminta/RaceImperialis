@@ -50,6 +50,7 @@ public sealed class GeneratedHighway : IMap
     private readonly HighwayDayCycle _dayCycle;
     private HighwayWindow _window;
     private HighwayWindowRenderer _presentation;
+    private HighwayDistrict _skyDistrict = HighwayDistrict.Residential;
 
     private GeneratedHighway(int seed, HighwayRoute route, TileMap map, HighwayWindow window, DayCycleSettings dayCycle)
     {
@@ -59,7 +60,7 @@ public sealed class GeneratedHighway : IMap
         _window = window;
         _dayCycle = new(dayCycle);
         _presentation = new(map, window);
-        RendererMap = _presentation.Render(DayPhase, District);
+        RendererMap = _presentation.Render(DayPhase, _skyDistrict);
     }
 
     public int Seed { get; }
@@ -143,13 +144,34 @@ public sealed class GeneratedHighway : IMap
 
     internal HighwayDistrict DistrictAt(float localY) => SectionAt(localY).Section.Environment;
 
-    internal void UpdateDistrict(float localY)
+    internal bool UpdateDistrict(float localY)
     {
-        var district = DistrictAt(localY);
-        if (district == District) return;
-        District = district;
-        RendererMap = _presentation.Render(DayPhase, District);
+        var (section, fraction) = SectionAt(localY);
+        District = section.Environment;
+        return ConnectorExposure(section.Number, fraction) == 0 && SkyDistrictAt(section, fraction) != _skyDistrict;
     }
+
+    internal SceneLighting? DistrictSkyLighting(Vector2 camera)
+    {
+        var (section, fraction) = SectionAt(camera.Y);
+        var exposure = ConnectorExposure(section.Number, fraction);
+        if (exposure == 1 || !IsCovered(camera) || RendererMap.Lighting is not { } lighting) return null;
+        return lighting with { SkyBrightness = lighting.SkyBrightness * exposure };
+    }
+
+    private static float ConnectorExposure(long section, float fraction)
+    {
+        if (!HighwayDistricts.HasSkyConnector(section)) return 1;
+        // Fade near either portal and leave a dark stretch wide enough for the car and chase camera.
+        var depth = MathF.Min(fraction, 1 - fraction);
+        var open = Math.Clamp((.36f - depth) / .24f, 0, 1);
+        return open * open * (3 - 2 * open);
+    }
+
+    private static HighwayDistrict SkyDistrictAt(HighwaySection section, float fraction) =>
+        HighwayDistricts.HasSkyConnector(section.Number)
+            ? HighwayDistricts.At(section.Number + (fraction < .5f ? -1 : 1))
+            : section.Environment;
 
     internal static async Task<GeneratedHighway> LoadAsync(IAssetSource assets, RendererSettings settings, int seed,
         DayCycleSettings dayCycle, CancellationToken cancellationToken)
@@ -191,7 +213,7 @@ public sealed class GeneratedHighway : IMap
         var window = new HighwayWindow(_route, nextSection);
         _map.ReplaceMap(window.Tiles);
         _presentation = new(_map, window);
-        RendererMap = _presentation.Render(DayPhase, District);
+        RendererMap = _presentation.Render(DayPhase, _skyDistrict);
         _window = window;
         position.Y -= count * SectionLength;
         return true;
@@ -200,13 +222,21 @@ public sealed class GeneratedHighway : IMap
     internal bool UpdateDayCycle(double drivingSeconds, float travelY) =>
         _dayCycle.Update(drivingSeconds, travelY, FirstSection, _route);
 
-    internal void TryCompleteDayTransition(double drivingSeconds, Vector2 player, Vector2 camera)
+    internal void TryCompleteSkyTransitions(double drivingSeconds, Vector2 player, Vector2 camera)
     {
-        if (_dayCycle.CanTransition(FirstSection) && IsCovered(player) && IsCovered(camera))
-        {
-            _dayCycle.Complete(drivingSeconds);
-            RendererMap = _presentation.Render(DayPhase, District);
-        }
+        if (!IsCovered(player) || !IsCovered(camera)) return;
+
+        var phaseDue = _dayCycle.CanTransition(FirstSection);
+        var (section, fraction) = SectionAt(player.Y);
+        var (eyeSection, eyeFraction) = SectionAt(camera.Y);
+        var district = SkyDistrictAt(section, fraction);
+        var districtDue = district != _skyDistrict && (phaseDue || section.Number == eyeSection.Number &&
+            ConnectorExposure(section.Number, fraction) == 0 && ConnectorExposure(eyeSection.Number, eyeFraction) == 0);
+        if (!phaseDue && !districtDue) return;
+
+        if (phaseDue) _dayCycle.Complete(drivingSeconds);
+        if (districtDue) _skyDistrict = district;
+        RendererMap = _presentation.Render(DayPhase, _skyDistrict);
     }
 
     private bool IsCovered(Vector2 position) =>

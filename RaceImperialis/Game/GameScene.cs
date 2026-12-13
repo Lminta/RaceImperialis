@@ -122,11 +122,11 @@ public sealed class GameScene : IScene
         // Positive yaw turns left in world coordinates. Positive screen rotation pushes the pendant left.
         var rightwardAcceleration = -controller.SignedSpeed * controller.AngularVelocity;
         _pendant.Update(rightwardAcceleration, milliseconds / 1000);
-        Map.UpdateDistrict(Player.Transform.Position.Y);
-        if (Map.UpdateDayCycle(_drivingSeconds, Player.Controller.Velocity.Y))
+        var districtDue = Map.UpdateDistrict(Player.Transform.Position.Y);
+        if (Map.UpdateDayCycle(_drivingSeconds, Player.Controller.Velocity.Y) || districtDue)
         {
             var view = CaptureCameraView(Map.RendererMap);
-            Map.TryCompleteDayTransition(_drivingSeconds, Player.Transform.Position, view.Position);
+            Map.TryCompleteSkyTransitions(_drivingSeconds, Player.Transform.Position, view.Position);
         }
     }
 
@@ -173,6 +173,7 @@ public sealed class GameScene : IScene
         return new(carView.Position, direction, plane, map, car.Look.Pitch + shake.Y, carView.Elevation, sprite)
         {
             AspectRatio = _aspectRatio,
+            Lighting = Map.DistrictSkyLighting(carView.Position),
             PlayerShadow = sprite != null ? highwayAppearance?.CreatePlayerShadow(car) : null,
             Hood = camera.ThirdPerson ? null : highwayAppearance?.CreatePlayerHood(car),
             Traffic = trafficSprites,

@@ -139,7 +139,7 @@ internal static class DayCycleChecks
             var y = 126f;
             var position = new Vector2(reverseMap.RoadAt(y).Center, y);
             reverseMap.TryAdvance(ref position);
-            reverseMap.TryCompleteDayTransition(daytimeDue, position, position);
+            reverseMap.TryCompleteSkyTransitions(daytimeDue, position, position);
         }
         Check(reverseMap.DayPhase == HighwayDayPhase.Evening,
             "The generator did not provide a hidden transition when travelling back down the highway.");
@@ -156,18 +156,70 @@ internal static class DayCycleChecks
 
             if (!missedTunnel)
             {
-                rerouted.TryCompleteDayTransition(daytimeDue, position, new Vector2(-1));
+                rerouted.TryCompleteSkyTransitions(daytimeDue, position, new Vector2(-1));
                 Check(rerouted.DayPhase == HighwayDayPhase.Day, "The sky switched while the camera was outside the tunnel.");
                 missedTunnel = true;
             }
             else
             {
-                rerouted.TryCompleteDayTransition(daytimeDue, position, position);
+                rerouted.TryCompleteSkyTransitions(daytimeDue, position, position);
             }
         }
         Check(missedTunnel && rerouted.DayPhase == HighwayDayPhase.Evening && rerouted.RendererMap.Lighting?.SkyBrightness == 0,
             "The day cycle failed to find a new transition after reversing and missing a tunnel.");
+
+        await CheckDistrictConnector(13);
+        await CheckDistrictConnector(-13);
         return count;
+
+        async Task CheckDistrictConnector(int connector)
+        {
+            var districtMap = (await loader.LoadHighwayAsync(seed)).Map;
+            var direction = Math.Sign(connector);
+            const int length = GeneratedHighway.SectionLength;
+            while (districtMap.FirstSection != connector - 3)
+            {
+                var y = direction > 0 ? 194f : 126f;
+                var position = new Vector2(districtMap.RoadAt(y).Center, y);
+                districtMap.TryAdvance(ref position);
+            }
+
+            var capital = districtMap.RendererMap.Sky;
+            var foundry = HighwayDaylight.For(HighwayDayPhase.Day, HighwayDistrict.Industrial).Sky;
+            var approach = PositionAt(connector - direction, 24);
+            var exit = Enumerable.Range(1, 3).SelectMany(section => Enumerable.Range(1, length - 2)
+                .Select(row => PositionAt(connector + direction * section, row)))
+                .First(position => !Covered(position));
+
+            districtMap.UpdateDistrict(exit.Y);
+            districtMap.TryCompleteSkyTransitions(0, exit, exit);
+            Check(districtMap.District == HighwayDistrict.Industrial && districtMap.RendererMap.Sky == capital,
+                "Crossing the district boundary outdoors should preserve the current sky.");
+
+            var center = PositionAt(connector, direction > 0 ? 27 : 21);
+            var portal = PositionAt(connector, direction > 0 ? 5 : 43);
+            Check(districtMap.UpdateDistrict(center.Y) && Covered(center) && Covered(portal) &&
+                  districtMap.DistrictSkyLighting(center)?.SkyBrightness == 0 && districtMap.DistrictSkyLighting(approach) == null,
+                "A district connector should have an enclosed center where the sky fades fully out.");
+            districtMap.TryCompleteSkyTransitions(0, center, portal);
+            Check(districtMap.RendererMap.Sky == capital, "The district sky changed while the camera could still see the portal.");
+            districtMap.TryCompleteSkyTransitions(0, center, center);
+            Check(districtMap.RendererMap.Sky == foundry && districtMap.DayPhase == HighwayDayPhase.Day,
+                "The district connector did not switch to the foundry sky independently of the clock.");
+
+            var returnCenter = PositionAt(connector, direction > 0 ? 21 : 27);
+            Check(districtMap.UpdateDistrict(returnCenter.Y), "Backtracking should queue the original district sky inside the connector.");
+            districtMap.TryCompleteSkyTransitions(0, returnCenter, returnCenter);
+            Check(districtMap.RendererMap.Sky == capital, "The connector did not restore the capital sky on the way back.");
+
+            Vector2 PositionAt(int section, int row)
+            {
+                var y = (section - districtMap.FirstSection) * length + row;
+                return new(districtMap.RoadAt(y).Center, y);
+            }
+
+            bool Covered(Vector2 position) => districtMap.RendererMap.IsCellCovered((int)position.X, (int)position.Y);
+        }
 
         void SetBrake(bool pressed)
         {

@@ -4,7 +4,7 @@ A .NET 10 racing game using SDL3 and SDL GPU. Capital Highway is a generated rou
 
 Use `--seed=42` to select a repeatable highway layout. Press R to restart the same layout.
 
-Capital Highway runs through residential blocks behind iron fences, Gothic foundry yards, and open grain fields. The route has a separate road layout and civilian car mix for each district. The district skyline follows the time of day.
+Capital Highway runs through residential blocks behind iron fences, Gothic foundry yards, and open grain fields. The route has a separate road layout and civilian car mix for each district. The district skyline follows the time of day, and covered connectors hide panorama swaps when crossing between districts.
 
 You can make a three-point turn where the median is painted, including at the starting stretch. The generator keeps nearby road intact and connects fresh sections once you drive back beyond the retained stretch.
 

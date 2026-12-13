@@ -9,6 +9,7 @@ internal static class HighwayDistrictChecks
         var (map, character) = await loader.LoadHighwayAsync(42);
         var textures = character.AddTextures(map.RendererMap.Textures);
         var count = 0;
+        var angledFenceJoins = 0;
         const int length = GeneratedHighway.SectionLength;
         (HighwayDistrict District, int Section, int[] Props, CivilianModel[] Models)[] districts =
         [
@@ -29,9 +30,9 @@ internal static class HighwayDistrictChecks
             }
             var y = (section - map.FirstSection) * length + 16;
             map.UpdateDistrict(y);
-            Check(map.District == district && map.RendererMap.Sky == HighwayDaylight.For(HighwayDayPhase.Day, district).Sky,
-                $"The {district} road did not choose its own daylight panorama.");
+            Check(map.District == district, $"The {district} road did not report the current district.");
             var tiles = map.WorldMap;
+            angledFenceJoins += CheckFenceJoins(map, tiles);
             var placed = tiles.SelectMany(column => column).ToHashSet();
             Check(props.All(placed.Contains), $"The {district} district did not place its complete roadside kit.");
 
@@ -75,6 +76,7 @@ internal static class HighwayDistrictChecks
             Check(localTraffic.Length >= 2 && localTraffic.All(vehicle => models.Contains(vehicle.Model)),
                 $"The {district} district used traffic from outside its spawn pool.");
         }
+        Check(angledFenceJoins > 0, "The district checks must exercise joined panels on bends.");
 
         var route = new HighwayRoute(42);
         for (var section = -36; section < 36; section++)
@@ -101,6 +103,35 @@ internal static class HighwayDistrictChecks
         {
             if (!condition) throw new Exception(message);
             count++;
+        }
+    }
+
+    private static int CheckFenceJoins(GeneratedHighway map, int[][] tiles)
+    {
+        var width = map.RendererMap.Width;
+        var panels = map.RendererMap.Sprites.Where(sprite => sprite.OwnerCell != 0 &&
+            tiles[X(sprite)][Row(sprite)] is ResidentialFence or NeighborhoodGate or FieldWall)
+            .ToDictionary(sprite => (X(sprite), Row(sprite)));
+        var angled = 0;
+        foreach (var ((x, row), panel) in panels)
+        {
+            var next = Enumerable.Range(x - 2, 5).Select(column => panels.GetValueOrDefault((column, row + 1)))
+                .FirstOrDefault(sprite => sprite.OwnerCell != 0);
+            if (next.OwnerCell == 0) continue;
+            if (Vector2.Distance(Edge(panel, 1), Edge(next, -1)) > .065f)
+                throw new Exception("Adjacent roadside panels left a visual gap.");
+            if (X(next) != x) angled++;
+        }
+        return angled;
+
+        int X(Sprite sprite) => (int)(sprite.OwnerCell - 1) % width;
+        int Row(Sprite sprite) => (int)(sprite.OwnerCell - 1) / width;
+
+        static Vector2 Edge(Sprite panel, int direction)
+        {
+            var angle = (panel.ViewKind(0) >> 16) * (MathF.Tau / 65536);
+            var axis = new Vector2(-MathF.Sin(angle), MathF.Cos(angle));
+            return panel.Position + axis * (direction * panel.Scale.X * .5f);
         }
     }
 }
