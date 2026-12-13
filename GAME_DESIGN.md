@@ -26,11 +26,13 @@ Vary solid walls with stretches of mesh fencing or grates that keep the roadside
 
 | Environment | Roadside details | Highway fragment and traffic |
 | --- | --- | --- |
-| Residential | Gothic row houses, pointed gates, and hooded pedestrians behind wrought-iron mesh | Deep bends and changing lane widths. Sedans and hatchbacks. |
-| Industrial | Foundry basilicas, animated chimney smoke, riveted walls, and parked flatbeds | Narrower approaches and a longer two-lane stretch. Wagons and sedans. |
-| Agricultural | Grain fields, low stone walls, a fortified granary, and iron wind pumps | Shallow bends and a broad four-lane stretch with open sightlines. Wagons and some hatchbacks. |
+| Residential | Multi-storey Gothic row houses, courtyards, and hooded pedestrians moving behind wrought-iron mesh | Deep bends and changing lane widths. Sedans and hatchbacks. |
+| Industrial | Tall foundry halls, workers and flatbeds in loading yards, and animated chimney smoke | Narrower approaches and a longer two-lane stretch. Wagons and sedans. |
+| Agricultural | Grain fields, fortified granaries, worker cottages, and iron wind pumps | Shallow bends and a broad four-lane stretch with open sightlines. Wagons and some hatchbacks. |
 
 Give each environment its own props, textures, and skyline. District fragments join at shared highway connection points and can be driven in either direction. A player can enter any environment at any time of day. The capital uses four painted skies, and the foundry and grain districts use their own panoramas with a lighting grade for each phase.
+
+Roadside blocks mix low shops, mid-rise buildings, and set-back skyscrapers with stone buttresses and copper crowns. Side streets branch into the blocks and connect to rear lanes where there is room. People walk on the sidewalks between buildings and civilian cars park along the curb. Farm roads lead between cottages, granaries, and fields. Masonry tunnel covers in built-up districts leave the surrounding blocks visible on the approaches.
 
 ## The highway run
 

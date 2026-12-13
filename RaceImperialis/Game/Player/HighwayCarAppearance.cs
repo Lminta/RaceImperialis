@@ -121,4 +121,7 @@ internal sealed class HighwayCarAppearance(CarAppearance player, CarAppearance e
         lamps = appearance.LampOverlay(sprite, observer, runningLights, vehicle.Car.Controller.Braking > 0);
         return sprite;
     }
+
+    public Sprite CreateParkedCarSprite(ParkedCivilian car) => traffic[(int)car.Model].CreateSprite(car.Position, car.Heading)
+        with { SwapRedBlue = car.AlternatePaint };
 }

@@ -5,5 +5,6 @@
   "collides": true,
   "passageId": 3071,
   "texture": "textures/highway/districts/hooded-pedestrian.png",
-  "textureLayer": 127
+  "textureLayer": 127,
+  "tag": "roadside-pedestrian"
 }

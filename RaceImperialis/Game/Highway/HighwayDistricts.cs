@@ -23,8 +23,8 @@ internal static class HighwayDistricts
         1 when row == 14 => NeighborhoodGate,
         1 when row % 32 < 27 => ResidentialFence,
         1 => StoneWall,
-        3 when row == (right ? 32 : 23) => HoodedPedestrian,
-        8 when row == (right ? 37 : 29) => GothicHouse,
+        3 when (right ? row is 9 or 24 or 39 : row is 11 or 23 or 41) => HoodedPedestrian,
+        4 when row == (right ? 15 : 35) => RoadsideShrine,
         _ => CourtyardGround
     };
 
@@ -33,7 +33,7 @@ internal static class HighwayDistricts
         1 when row % 24 is >= 6 and <= 15 => ResidentialFence,
         1 => FoundryPanel,
         4 when row == (right ? 10 : 14) => ParkedTruck,
-        10 when row == (right ? 24 : 8) => FoundryBasilica,
+        3 when row == (right ? 12 : 33) => FoundryWorker,
         12 when row == (right ? 36 : 32) => FoundryChimney,
         _ => FoundryGround
     };
@@ -43,7 +43,7 @@ internal static class HighwayDistricts
         1 => FieldWall,
         4 or 8 or 12 or 16 when row % 4 == distance / 4 % 4 => Wheat,
         10 when row == (right ? 13 : 39) => WindPump,
-        18 when row == (right ? 34 : 23) => Granary,
+        6 when row == (right ? 27 : 17) => FieldWorker,
         _ => FieldGround
     };
 

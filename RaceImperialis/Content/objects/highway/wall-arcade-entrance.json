@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3113,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3071,
+  "textures": {
+    "north": "textures/highway/districts/arcade-entrance.png",
+    "east": "textures/highway/districts/arcade-entrance.png",
+    "south": "textures/highway/districts/arcade-entrance.png",
+    "west": "textures/highway/districts/arcade-entrance.png"
+  },
+  "impactMaterial": "hard"
+}

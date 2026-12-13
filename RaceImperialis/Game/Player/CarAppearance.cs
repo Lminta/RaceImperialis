@@ -63,15 +63,20 @@ public sealed class CarAppearance : ICharacterAppearance
     public Sprite CreateSprite(IControlledActor actor, Vector2 observer)
     {
         var body = actor.Transform;
-        var heading = MathF.Atan2(body.Rotation.Y, body.Rotation.X);
+        var heading = MathF.Atan2(body.Rotation.Y, body.Rotation.X) * 180 / MathF.PI;
+        return CreateSprite(body.Position, heading);
+    }
+
+    internal Sprite CreateSprite(Vector2 position, float heading)
+    {
         // Preserve each directional frame's natural pixel aspect ratio instead of
         // stretching or squishing the car horizontally into a fixed aspect box.
         var front = _definition.Atlas!.Frames[0];
         var height = MathF.Min(_settings.Height, _settings.Width * front.Height / front.Width);
-        return new Sprite(body.Position, FirstLayer, 0)
+        return new Sprite(position, FirstLayer, 0)
         {
             Scale = new(height, height), Elevation = (height - 1) * .5f - .005f,
-            Atlas = _definition.Atlas, RotationDegrees = heading * 180 / MathF.PI, FacingCamera = false
+            Atlas = _definition.Atlas, RotationDegrees = heading, FacingCamera = false
         };
     }
 }

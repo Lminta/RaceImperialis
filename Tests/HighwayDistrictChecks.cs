@@ -6,16 +6,17 @@ internal static class HighwayDistrictChecks
 {
     public static async Task<int> RunAsync(GameSceneLoader loader, GameplaySettings gameplay)
     {
-        var (map, _) = await loader.LoadHighwayAsync(42);
+        var (map, character) = await loader.LoadHighwayAsync(42);
+        var textures = character.AddTextures(map.RendererMap.Textures);
         var count = 0;
         const int length = GeneratedHighway.SectionLength;
         (HighwayDistrict District, int Section, int[] Props, CivilianModel[] Models)[] districts =
         [
-            (HighwayDistrict.Residential, 0, [GothicHouse, HoodedPedestrian, NeighborhoodGate, ResidentialFence],
+            (HighwayDistrict.Residential, 0, [RowHouseWall, HoodedPedestrian, NeighborhoodGate, ResidentialFence],
                 [CivilianModel.Sedan, CivilianModel.Hatchback]),
-            (HighwayDistrict.Industrial, 15, [FoundryBasilica, ParkedTruck, FoundryChimney, FoundryPanel],
+            (HighwayDistrict.Industrial, 15, [FoundryHallWall, FoundryWorker, ParkedTruck, FoundryChimney, FoundryPanel],
                 [CivilianModel.Wagon, CivilianModel.Sedan]),
-            (HighwayDistrict.Agricultural, 27, [Granary, Wheat, WindPump, FieldWall],
+            (HighwayDistrict.Agricultural, 27, [GranaryWall, FieldWorker, Wheat, WindPump, FieldWall],
                 [CivilianModel.Wagon, CivilianModel.Hatchback])
         ];
 
@@ -30,8 +31,44 @@ internal static class HighwayDistrictChecks
             map.UpdateDistrict(y);
             Check(map.District == district && map.RendererMap.Sky == HighwayDaylight.For(HighwayDayPhase.Day, district).Sky,
                 $"The {district} road did not choose its own daylight panorama.");
-            var placed = map.WorldMap.SelectMany(column => column).ToHashSet();
+            var tiles = map.WorldMap;
+            var placed = tiles.SelectMany(column => column).ToHashSet();
             Check(props.All(placed.Contains), $"The {district} district did not place its complete roadside kit.");
+
+            var buildings = (from column in Enumerable.Range(1, map.RendererMap.Width - 2)
+                            from row in Enumerable.Range(1, map.RendererMap.Height - 2)
+                            where tiles[column][row] == props[0]
+                            select (column, row)).ToArray();
+            Check(buildings.All(tile => !map.NavigationMap.IsWalkable(tile.column, tile.row) &&
+                  map.RendererMap.UpperCells[tile.row * map.RendererMap.Width + tile.column].TopZ > 2f),
+                $"The {district} buildings need solid foundations and upper floors.");
+
+            var upper = buildings.Select(tile => map.RendererMap.UpperCells[tile.row * map.RendererMap.Width + tile.column]).ToArray();
+            Check(upper.Select(cell => cell.MaterialIndex).Distinct().Count() >= 2 &&
+                  upper.Max(cell => cell.TopZ) - upper.Min(cell => cell.TopZ) > 2f,
+                $"The {district} should have varied façades and roof heights.");
+            if (district == HighwayDistrict.Residential)
+                Check(upper.Any(cell => cell.TopZ > 12f), "The residential skyline needs a tower behind low buildings.");
+
+            var people = map.CapturePedestrians(0);
+            var walking = map.CapturePedestrians(2);
+            Check(people.Length > 0 && people.Zip(walking).Any(pair => pair.First.Position != pair.Second.Position) &&
+                  people.Concat(walking).All(sprite => !map.NavigationMap.IsWalkable((int)sprite.Position.X, (int)sprite.Position.Y)),
+                $"The {district} people should move along paths off the drivable road.");
+
+            var parked = map.ParkedCars.Where(car => map.DistrictAt(car.Position.Y) == district).ToArray();
+            Check(parked.Length > 0 && parked.All(car =>
+            {
+                var x = (int)car.Position.X;
+                var row = (int)car.Position.Y;
+                var sprite = ((RaceImperialis.Game.Player.HighwayCarAppearance)character).CreateParkedCarSprite(car);
+                return tiles[x - 1][row] == SideStreetRoad && tiles[x][row] == SideStreetRoad &&
+                    tiles[x + 1][row] == SideStreetRoad && !map.NavigationMap.IsWalkable(x, row) &&
+                    sprite.Atlas?.Directions == 16 && textures.Layers[sprite.TextureLayer]?.Contains("peasant-", StringComparison.Ordinal) == true;
+            }), $"The {district} should park directional civilian cars along its off-highway streets.");
+            Check(people.Zip(walking).Any(pair => map.DistrictAt(pair.First.Position.Y) == district &&
+                  pair.First.Position.X != pair.Second.Position.X && pair.First.Position.Y == pair.Second.Position.Y),
+                $"The {district} side streets need pedestrians walking along the sidewalks.");
 
             using var traffic = new HighwayTraffic(map, gameplay.Traffic, gameplay.Car, new(map.RoadAt(y).Center, y));
             var localTraffic = traffic.Vehicles.Where(vehicle => map.DistrictAt(vehicle.Car.Transform.Position.Y) == district).ToArray();

@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3110,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3071,
+  "textures": {
+    "north": "textures/highway/districts/tower-window.png",
+    "east": "textures/highway/districts/tower-window.png",
+    "south": "textures/highway/districts/tower-window.png",
+    "west": "textures/highway/districts/tower-window.png"
+  },
+  "impactMaterial": "hard"
+}

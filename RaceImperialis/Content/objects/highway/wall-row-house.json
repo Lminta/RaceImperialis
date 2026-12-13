@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3097,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3071,
+  "textures": {
+    "north": "textures/highway/districts/row-house-facade.png",
+    "east": "textures/highway/districts/row-house-facade.png",
+    "south": "textures/highway/districts/row-house-facade.png",
+    "west": "textures/highway/districts/row-house-facade.png"
+  },
+  "impactMaterial": "hard"
+}

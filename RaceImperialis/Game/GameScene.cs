@@ -164,12 +164,19 @@ public sealed class GameScene : IScene
                 if (lamps is { } trafficLamps) vehicleLamps.Add(trafficLamps);
             }
         }
+        var roadsidePeople = Map.CapturePedestrians(_drivingSeconds);
+        var roadsideSprites = new List<Sprite>(roadsidePeople.Length + Map.ParkedCars.Count);
+        roadsideSprites.AddRange(roadsidePeople);
+        if (highwayAppearance != null)
+            foreach (var parkedCar in Map.ParkedCars)
+                roadsideSprites.Add(highwayAppearance.CreateParkedCarSprite(parkedCar));
         return new(carView.Position, direction, plane, map, car.Look.Pitch + shake.Y, carView.Elevation, sprite)
         {
             AspectRatio = _aspectRatio,
             PlayerShadow = sprite != null ? highwayAppearance?.CreatePlayerShadow(car) : null,
             Hood = camera.ThirdPerson ? null : highwayAppearance?.CreatePlayerHood(car),
             Traffic = trafficSprites,
+            RoadsideSprites = roadsideSprites,
             VehicleLamps = vehicleLamps,
             DynamicLights = HighwayDynamicLighting.Capture(Map, car, Traffic, carView.Position, _drivingSeconds, highBeam),
             FirstPerson = camera.ThirdPerson ? default : new(FirstPersonViewKind.Cockpit,

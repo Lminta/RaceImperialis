@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3111,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3071,
+  "textures": {
+    "north": "textures/highway/districts/copper-crown.png",
+    "east": "textures/highway/districts/copper-crown.png",
+    "south": "textures/highway/districts/copper-crown.png",
+    "west": "textures/highway/districts/copper-crown.png"
+  },
+  "impactMaterial": "hard"
+}

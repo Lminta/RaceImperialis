@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3098,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3096,
+  "textures": {
+    "north": "textures/highway/districts/foundry-hall-facade.png",
+    "east": "textures/highway/districts/foundry-hall-facade.png",
+    "south": "textures/highway/districts/foundry-hall-facade.png",
+    "west": "textures/highway/districts/foundry-hall-facade.png"
+  },
+  "impactMaterial": "hard"
+}

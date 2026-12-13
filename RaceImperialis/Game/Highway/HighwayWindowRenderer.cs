@@ -8,9 +8,20 @@ namespace RaceImperialis.Game;
 /// <summary>Shares a window's render geometry across lighting phases.</summary>
 internal sealed class HighwayWindowRenderer(TileMap map, HighwayWindow window)
 {
+    private const string PedestrianTag = "roadside-pedestrian";
     private readonly RenderMap _geometry = BuildGeometry(map, window);
+    private readonly Pedestrian[] _pedestrians = map.RendererMap.Sprites.Where(sprite => sprite.Tag == PedestrianTag)
+        .Select(sprite => Pedestrian.Create(sprite, window)).ToArray();
 
     public IReadOnlyList<(long Section, Vector3 Position)> BarricadeBeacons { get; private set; } = [];
+
+    public Sprite[] CapturePedestrians(double seconds)
+    {
+        if (_pedestrians.Length == 0) return [];
+        var sprites = new Sprite[_pedestrians.Length];
+        for (var i = 0; i < sprites.Length; i++) sprites[i] = _pedestrians[i].Pose(seconds);
+        return sprites;
+    }
 
     public RenderMap Render(HighwayDayPhase phase, HighwayDistrict district)
     {
@@ -45,7 +56,8 @@ internal sealed class HighwayWindowRenderer(TileMap map, HighwayWindow window)
             if (section.OpposingRamp is { } opposingRamp) opposingRamps[y] = Markings(opposingRamp, fraction);
         }
         var sign = (SpriteDefinition)map.Objects[GantrySignSprite];
-        var sprites = map.RendererMap.Sprites.Concat(BuildGantrySigns(window, sign, road, opposing));
+        var sprites = map.RendererMap.Sprites.Where(sprite => sprite.Tag != PedestrianTag)
+            .Concat(BuildGantrySigns(window, sign, road, opposing));
         return map.RendererMap with
         {
             Textures = map.FullTextures,
@@ -88,4 +100,38 @@ internal sealed class HighwayWindowRenderer(TileMap map, HighwayWindow window)
             Elevation = HighwayStructures.ArchSoffitZ + .10f,
             Emissive = definition.Emissive
         };
+
+    private readonly record struct Pedestrian(Sprite Sprite, Vector2 Axis, float Back, float Ahead, double Phase)
+    {
+        public static Pedestrian Create(Sprite sprite, HighwayWindow window)
+        {
+            var x = (int)sprite.Position.X;
+            var y = (int)sprite.Position.Y;
+            var globalRow = window.FirstSection * SectionLength + y;
+            var phase = (HighwayGeometry.Mix(x, globalRow) & 255) / 256.0 * Math.Tau;
+            if (window.Tiles[x][y] == SideStreetPedestrian)
+                return new(sprite, Vector2.UnitX, SidewalkRange(-1), SidewalkRange(1), phase);
+
+            static float Range(int tile) => tile is CourtyardGround or FoundryGround or FieldGround ? 1.25f : .28f;
+            return new(sprite, Vector2.UnitY, Range(window.Tiles[x][y - 1]), Range(window.Tiles[x][y + 1]), phase);
+
+            float SidewalkRange(int step)
+            {
+                var distance = 1;
+                while (distance <= 3 && window.Tiles[x + step * distance][y] == SideStreetWalk) distance++;
+                return distance - .72f;
+            }
+        }
+
+        public Sprite Pose(double seconds)
+        {
+            var angle = seconds * (.75 / Math.Max(1.5, Back + Ahead)) + Phase;
+            var travel = (1 + (float)Math.Sin(angle)) * .5f;
+            return Sprite with
+            {
+                Position = Sprite.Position + Axis * float.Lerp(-Back, Ahead, travel),
+                Elevation = Sprite.Elevation + .019f * (float)Math.Abs(Math.Cos(angle) * Math.Sin(seconds * 11 + Phase))
+            };
+        }
+    }
 }

@@ -11,6 +11,18 @@ internal static class HighwayStructures
     internal const float BridgeSoffitZ = 1.70f;
     internal const float ArchSoffitZ = 1.92f;
 
+    internal static int RoadsideWidth(HighwayDistrict environment, TunnelStyle style, bool covered, bool arch)
+    {
+        if (arch) return 3;
+        if (!covered) return 0;
+        return style switch
+        {
+            TunnelStyle.Building => 16,
+            TunnelStyle.Bridge => 7,
+            _ => environment == HighwayDistrict.Agricultural ? WindowWidth : 5
+        };
+    }
+
     public static UpperCell[] Build(HighwayWindow window, TileMap map)
     {
         var upper = new UpperCell[WindowWidth * WindowLength];
@@ -19,6 +31,15 @@ internal static class HighwayStructures
         var buildingFacade = map.GetMaterialIndex(BuildingFacadeWall);
         var bridgeDeck = map.GetMaterialIndex(BridgeDeckWall);
         var mountainRock = map.GetMaterialIndex(MountainRockWall);
+        var masonryCover = map.GetMaterialIndex(MasonryCoverWall);
+        int[] facadeWalls = [RowHouseWall, FoundryHallWall, GranaryWall, TowerWindowWall, CopperCrownWall, TowerButtressWall];
+        var facadeMaterials = facadeWalls.ToDictionary(wall => wall, map.GetMaterialIndex);
+        for (var index = 0; index < upper.Length; index++)
+        {
+            var building = window.RoadsideBuildings[index];
+            if (building.Top <= 0) continue;
+            upper[index] = new(1f, building.Top, facadeMaterials[building.Wall], building.StoreyHeight);
+        }
         for (var index = 0; index < SectionsPerWindow; index++)
         {
             var profile = window.Sections[index];
@@ -34,6 +55,7 @@ internal static class HighwayStructures
                 if (y <= 0 || y >= WindowLength - 1) continue;
                 var isArch = profile.IsArchRow(row);
                 if (!isArch && !scenery.IsCovered(row)) continue;
+                var outsideLimit = RoadsideWidth(profile.Environment, style, covered: true, isArch);
 
                 var fraction = (row + .5f) / SectionLength;
                 var road = profile.Road.Sample(fraction);
@@ -46,7 +68,7 @@ internal static class HighwayStructures
                     for (var x = 1; x < WindowWidth - 1; x++)
                     {
                         var outsideDist = x < opposingLeft ? opposingLeft - x : x > right ? x - right : 0;
-                        if (outsideDist > 3) continue;
+                        if (outsideDist > outsideLimit) continue;
                         var isSupportWall = cells[x][y] is TunnelWall or PortalWall or StoneWall or IndustrialWall;
                         var idx = rowBase + x;
                         upper[idx] = outsideDist == 0
@@ -63,13 +85,13 @@ internal static class HighwayStructures
                 for (var x = 1; x < WindowWidth - 1; x++)
                 {
                     var outsideDist = x < opposingLeft ? opposingLeft - x : x > right ? x - right : 0;
+                    if (outsideDist > outsideLimit) continue;
                     var isSupportWall = cells[x][y] is TunnelWall or PortalWall or StoneWall or IndustrialWall;
                     var idx = rowBase + x;
                     switch (style)
                     {
                         case TunnelStyle.Building:
                         {
-                            if (outsideDist > 16) break;
                             if (outsideDist == 0)
                             {
                                 var bottomZ = isSupportWall ? 1f : BuildingSoffitZ;
@@ -127,7 +149,13 @@ internal static class HighwayStructures
                         }
                         case TunnelStyle.Mountain:
                         {
-                            if (transition != null && !scenery.IsPortal(section, row))
+                            if (profile.Environment != HighwayDistrict.Agricultural)
+                            {
+                                var portal = scenery.IsPortal(section, row);
+                                var top = portal ? 2.55f : outsideDist is 0 or 1 ? 3.5f : 2.9f;
+                                upper[idx] = new(1f, top, portal ? portalLintel : masonryCover, portal ? 0f : 1.1f);
+                            }
+                            else if (transition != null && !scenery.IsPortal(section, row))
                             {
                                 upper[idx] = new(1f, outsideDist <= 4 ? 4.2f : 5.6f, mountainRock, 3.6f);
                             }

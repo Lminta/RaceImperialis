@@ -8,7 +8,7 @@ internal enum HighwayDayPhase { Day, Evening, Dusk, Night }
 internal sealed record HighwayDaylight(SkyDefinition Sky, SceneLighting Lighting, Vector3 Fog)
 {
     private static readonly SkyDefinition FoundrySky = new() { Texture = "textures/skyboxes/foundry-district.jpg" };
-    private static readonly SkyDefinition FieldSky = new() { Texture = "textures/skyboxes/grain-district.jpg" };
+    private static readonly SkyDefinition FieldSky = new() { Texture = "textures/skyboxes/grain-district-open-horizon.jpg" };
 
     private static readonly HighwayDaylight Day = new(
         new() { Texture = "textures/skyboxes/capital-day.jpg" },

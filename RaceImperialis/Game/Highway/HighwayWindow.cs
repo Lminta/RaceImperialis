@@ -11,6 +11,8 @@ internal sealed class HighwayWindow
     // Include the next section's first sample so markings interpolate through the last row.
     public HighwaySection[] Sections { get; }
     public int[][] Tiles { get; }
+    public BuildingColumn[] RoadsideBuildings { get; }
+    public ParkedCivilian[] ParkedCars { get; }
 
     public HighwayWindow(HighwayRoute route, long firstSection)
     {
@@ -18,10 +20,12 @@ internal sealed class HighwayWindow
         Sections = new HighwaySection[SectionsPerWindow + 1];
         for (var index = 0; index < Sections.Length; index++)
             Sections[index] = route.GetSection(firstSection + index);
-        Tiles = BuildTiles(Sections);
+        var roadsideBounds = new (int Left, int Right)[WindowLength];
+        Tiles = BuildTiles(Sections, roadsideBounds);
+        (RoadsideBuildings, ParkedCars) = HighwayDistrictBuildings.Place(Sections, Tiles, roadsideBounds);
     }
 
-    private static int[][] BuildTiles(HighwaySection[] sections)
+    private static int[][] BuildTiles(HighwaySection[] sections, (int Left, int Right)[] roadsideBounds)
     {
         var cells = new int[WindowWidth][];
         for (var x = 0; x < WindowWidth; x++) cells[x] = new int[WindowLength];
@@ -69,6 +73,7 @@ internal sealed class HighwayWindow
                 }
                 var roadsideLeft = Math.Min(opposingLeft, Math.Min(rampLeft, opposingRampLeft));
                 var roadsideRight = Math.Max(right, Math.Max(rampRight, opposingRampRight));
+                roadsideBounds[y] = (roadsideLeft, roadsideRight);
                 var landmarkX = landmarkSide < 0 ? opposingLeft - 5 : right + 5;
                 var oppositeLandmarkX = landmarkSide < 0 ? right + 5 : opposingLeft - 5;
                 var smokestackX = landmarkSide < 0 ? right + 6 : opposingLeft - 6;
@@ -80,6 +85,7 @@ internal sealed class HighwayWindow
                 var medianTile = (int)MathF.Floor((mainEdge + opposingEdge) / 2);
                 var covered = scenery.IsCovered(row);
                 var isArch = profile.IsArchRow(row);
+                var structureWidth = HighwayStructures.RoadsideWidth(environment, tunnelStyle, covered, isArch);
                 var elevated = covered && tunnelStyle != TunnelStyle.Mountain;
                 var roadId = covered ? (elevated ? UnderpassRoad : TunnelRoad) : isArch ? UnderpassRoad : Road;
                 var shoulderId = covered ? (elevated ? UnderpassShoulder : TunnelShoulder) : isArch ? UnderpassShoulder : Shoulder;
@@ -235,13 +241,16 @@ internal sealed class HighwayWindow
                             continue;
                         }
                     }
-                    if (!end && !covered && !isArch && x > 0 && x < WindowWidth - 1 &&
+                    if (!end && x > 0 && x < WindowWidth - 1 &&
                         (x < roadsideLeft || x > roadsideRight))
                     {
                         var outsideRight = x > roadsideRight;
                         var distance = outsideRight ? x - roadsideRight : roadsideLeft - x;
-                        cells[x][y] = HighwayDistricts.RoadsideTile(environment, row, distance, outsideRight);
-                        continue;
+                        if (distance > structureWidth)
+                        {
+                            cells[x][y] = HighwayDistricts.RoadsideTile(environment, row, distance, outsideRight);
+                            continue;
+                        }
                     }
                     if (end || x < left || x > right)
                     {

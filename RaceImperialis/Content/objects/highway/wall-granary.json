@@ -1,0 +1,14 @@
+{
+  "type": "wall",
+  "id": 3099,
+  "raycastTransparent": false,
+  "collides": true,
+  "passageId": 3072,
+  "textures": {
+    "north": "textures/highway/districts/granary-facade.png",
+    "east": "textures/highway/districts/granary-facade.png",
+    "south": "textures/highway/districts/granary-facade.png",
+    "west": "textures/highway/districts/granary-facade.png"
+  },
+  "impactMaterial": "hard"
+}

@@ -8,7 +8,8 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
     RendererSettings settings, bool checkDayCycle) : NativeSmokeTest(renderer, ui)
 {
     private const int FrameLimit = 10800;
-    private const int SceneryCaptureCount = 11;
+    private const int SceneryCaptureCount = 12;
+    private const string SideStreet = "side-street";
 
     private readonly HashSet<string> _captured = [];
     private readonly List<string> _pending = [];
@@ -46,6 +47,21 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
             vehicle.Driver.DirectionSign < 0 && vehicle.Car.Transform.Position.Y - position.Y is > 4 and < 9));
         if (frames > 19 && currentSection != 0 && !covered && row is >= 8 and <= 14)
             Queue(highway.DistrictAt(position.Y).ToString().ToLowerInvariant(), true);
+        if (!checkDayCycle && frames > 19 && !covered && _pending.Count == 0 && !_captured.Contains(SideStreet))
+        {
+            foreach (var car in highway.ParkedCars)
+            {
+                var towardCar = car.Position - position;
+                if (towardCar.Y is < -.5f or > 1.5f || towardCar.X is < 6 or > 18) continue;
+                var heading = scene.PlayerPose.Direction;
+                var yaw = MathF.Atan2(heading.X * towardCar.Y - heading.Y * towardCar.X, Vector2.Dot(heading, towardCar));
+                var look = scene.Player.Look;
+                var sensitivity = scene.Player.Settings.MouseSensitivity;
+                look.Update(0, new((look.Yaw - yaw) / sensitivity, (look.Pitch + .075f) / sensitivity), scene.Player.Settings);
+                Queue(SideStreet, true);
+                break;
+            }
+        }
         _columns = settings.ColumnInterlaceFactor;
         if (_pending.Count > 0) settings.ColumnInterlaceFactor = 1;
     }
@@ -69,6 +85,7 @@ internal sealed class HighwaySmokeTest(SdlSceneRenderer renderer, SdlUiRenderer 
         {
             Capture("highway-" + name);
             _captured.Add(name);
+            if (name == SideStreet) scene.Player.Look.Reset();
         }
         _pending.Clear();
         settings.ColumnInterlaceFactor = _columns;
